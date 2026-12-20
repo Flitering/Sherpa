@@ -1,7 +1,8 @@
 import L from "leaflet";
 import type { GameMap, Vec3 } from "../types";
 import { makeCRS } from "./crs";
-import { floorPath } from "./indoor";
+import { doorDistance, liftDoor, PassageGraph, stairs, type Section, type IndoorPath } from "./passages";
+import { floorPath, floorIndex, LEVEL_RU } from "./indoor";
 import { classifyHazards } from "./hazards";
 import { paintHazards, PathService, type MatrixResult, type NavGrid } from "./navgrid";
 import { styledUrl, type StyledEntry } from "./styledMaps";
@@ -30,11 +31,20 @@ export async function indoorGrid(map: GameMap, e: StyledEntry): Promise<NavGrid>
     // получает штраф: тень сама по себе не доказывает наличие стены.
     for (let i = 0; i < cost.length; i++) {
         const a = pixels[4 * i + 3], green = pixels[4 * i + 1];
-        cost[i] = a < 205 || green < 30 ? 0 : green < 65 ? 65 : 10;
+        cost[i] = a < 235 || green < 30 ? 0 : green < 65 ? 65 : 10;
     }
     function xy(p: { x: number; z: number }): [number, number] {
         const pt = crs.latLngToPoint(L.latLng(p.z, p.x), e.z);
         return [(pt.x / e.ts - e.x0) * w / e.nx, (pt.y / e.ts - e.y0) * h / e.ny];
+    }
+    // На уменьшенной схеме тонкая перегородка сливается с полом.
+    // Закрываем стену по обе стороны двери, не открывая заблокированные клетки.
+    if (map.key === "the-lab") {
+        for (let z = -420; z <= -413; z += cellMeters / 2) {
+            if (Math.abs(z - liftDoor.z) < liftDoor.halfWidth) continue;
+            const [col, row] = xy({ x: liftDoor.x, z });
+            if (col >= 0 && col < w && row >= 0 && row < h) cost[Math.floor(row) * w + Math.floor(col)] = 0;
+        }
     }
     paintHazards(cost, w, h, map, xy, await classifyHazards(map, null));
     return {
@@ -69,47 +79,93 @@ export class IndoorRoutes {
         return this.floors.get(id)!;
     }
 
-    async path(a: Vec3, b: Vec3) {
-        const id = floorPath(this.map.display, a);
-        if (!id || id !== floorPath(this.map.display, b)) return null;
-        const svc = await this.floor(id);
-        if (!svc) return null;
-        const route = await svc.path(a, b);
-        if (!route || route.points.length < 2) return null;
-        const near = ([x, z]: [number, number], p: Vec3) => Math.hypot(p.x - x, p.z - z) < 2;
-        // Не притягивать цель к удалённому коридору за стеной.
-        if (!near(route.points[0], a) || !near(route.points[route.points.length - 1], b)) return null;
-        return route;
-    }
-
-    async legs(pairs: [Vec3, Vec3][]) {
-        return Promise.all(pairs.map(([a, b]) => this.path(a, b)));
-    }
-
-    async matrix(points: Vec3[]): Promise<MatrixResult> {
-        const n = points.length;
-        const dist = new Float64Array(n * n).fill(Infinity);
-        const len = new Float64Array(n * n).fill(Infinity);
+    private async network(targets: Vec3[]) {
+        const d = this.map.display;
+        const floor = (p: Vec3) => floorIndex(d, p);
+        // На палубе 07 площадка центральной лестницы изолирована от кормы.
+        // Даже при совпадении этажей может понадобиться обход через соседний.
+        const links = stairs(d.key).filter(([a, b]) => floor(a) !== floor(b));
+        const points = [...targets, ...links.flat()];
+        const graph = new PassageGraph(targets.length, links);
         const groups = new Map<string, number[]>();
+        const edges = new Map<number, Section>();
         points.forEach((p, i) => {
-            dist[i * n + i] = len[i * n + i] = 0;
-            const id = floorPath(this.map.display, p);
+            const id = floorPath(d, p);
             if (!id) return;
             if (!groups.has(id)) groups.set(id, []);
             groups.get(id)!.push(i);
         });
-        for (const [id, indices] of groups) {
-            if (indices.length < 2) continue;
+        await Promise.all([...groups].map(async ([id, ids]) => {
+            if (ids.length < 2) return;
             const svc = await this.floor(id);
-            if (!svc) continue;
-            const part = await svc.matrix(indices.map(i => points[i]));
-            indices.forEach((a, i) => indices.forEach((b, j) => {
-                dist[a * n + b] = part.dist[i * indices.length + j];
-                len[a * n + b] = part.len[i * indices.length + j];
-            }));
+            if (!svc || this.disposed) return;
+            const part = await svc.matrix(ids.map(i => points[i]));
+            const near = (cell: number, p: Vec3) => {
+                const q = svc.grid.toGame(cell);
+                return svc.grid.cost[cell] && Math.hypot(p.x - q.x, p.z - q.z) < 0.65;
+            };
+            ids.forEach((a, i) => {
+                for (let j = i + 1; j < ids.length; j++) {
+                    const b = ids[j], k = i * ids.length + j;
+                    const cells = part.paths[k];
+                    if (!cells?.length || !near(cells[0], points[a]) || !near(cells[cells.length - 1], points[b])) continue;
+                    graph.connect(a, b, part.dist[k], part.len[k]);
+                    edges.set(a * graph.size + b, { floor: floor(points[a]), length: part.len[k], points: svc.cellsToPoints(cells) });
+                }
+            });
+        }));
+        graph.solve();
+
+        function path(start: number, end: number): IndoorPath | null {
+            const nodes = graph.route(start, end);
+            if (!nodes) return null;
+            const sections: Section[] = [];
+            for (let i = 1; i < nodes.length; i++) {
+                const a = nodes[i - 1], b = nodes[i];
+                const edge = edges.get(Math.min(a, b) * graph.size + Math.max(a, b));
+                if (edge) {
+                    const line = a < b ? edge.points : [...edge.points].reverse();
+                    const prev = sections[sections.length - 1];
+                    if (prev && prev.floor === edge.floor) {
+                        prev.points = prev.points.concat(line.slice(1));
+                        prev.length += edge.length;
+                    } else sections.push({ ...edge, points: line });
+                } else {
+                    const prev = sections[sections.length - 1];
+                    if (!prev) return null;
+                    const name = d.layers[floor(points[b])]?.name ?? (d.key === "icebreaker" ? "Infirmary" : "1 этаж");
+                    prev.stair = (points[b].y > points[a].y ? "▲ " : "▼ ") + (LEVEL_RU[name] ?? name);
+                }
+            }
+            if (d.key === "the-lab") {
+                for (const section of sections) section.door = doorDistance(section.points);
+            }
+            return { sections, points: sections[0].points, length: graph.len[start * graph.size + end] };
         }
-        // Точные линии строятся отдельно для выбранного порядка целей.
-        return { dist, len, paths: new Array(n * n).fill(null) };
+        return { graph, path };
+    }
+
+    async path(a: Vec3, b: Vec3) {
+        return (await this.network([a, b])).path(0, 1);
+    }
+
+    async legs(pairs: [Vec3, Vec3][]) {
+        if (!pairs.length) return [];
+        const points = [...new Set(pairs.flat())];
+        const { path } = await this.network(points);
+        return Promise.all(pairs.map(([a, b]) =>
+            a === b ? this.path(a, b) : path(points.indexOf(a), points.indexOf(b))));
+    }
+
+    async matrix(points: Vec3[]): Promise<MatrixResult> {
+        const { graph } = await this.network(points);
+        const n = points.length;
+        const crop = (m: Float64Array) => {
+            const out = new Float64Array(n * n);
+            for (let i = 0; i < n; i++) out.set(m.subarray(i * graph.size, i * graph.size + n), i * n);
+            return out;
+        };
+        return { dist: crop(graph.dist), len: crop(graph.len), paths: new Array(n * n).fill(null) };
     }
 
     dispose() {

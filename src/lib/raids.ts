@@ -73,6 +73,7 @@ export interface Raid {
     /** Самый выгодный рейд по числу целей в минуту (с учётом выбранных выходов). */
     best?: boolean;
     /** Реальные пути по сетке проходимости: спавн→1, 1→2, …, последняя→выход. */
+    sections?: import("./passages").Section[];
     legs?: [number, number][][];
     /** Есть только направление до цели, подтверждённого прохода нет. */
     approximate?: boolean[];
@@ -433,7 +434,7 @@ export function dropSpot(
         return { stop: o.stop, point: o.point, eta };
     });
     // пути по сетке относятся к старому порядку — навигатор считает путь к цели сам, карта рисует прямые
-    return { raid: { ...raid, steps: [...kept, ...replanned], legs: undefined, lengthM: undefined }, exhausted };
+    return { raid: { ...raid, steps: [...kept, ...replanned], legs: undefined, sections: undefined, lengthM: undefined }, exhausted };
 }
 
 /**
@@ -517,7 +518,7 @@ export function rerouteFrom(
     });
     // старт маршрута — теперь позиция игрока, а не спавн, от которого он уже ушёл
     return {
-        raid: { ...raid, steps: [...kept, ...replanned], spawn: at, startHere: true, legs: undefined, lengthM: undefined },
+        raid: { ...raid, steps: [...kept, ...replanned], spawn: at, startHere: true, legs: undefined, sections: undefined, lengthM: undefined },
         savedM,
         switchedTo: jump ? left[jump.index].stop.task.name : undefined,
     };

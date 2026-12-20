@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import type { GameMap, MapPoint, Vec3 } from "../types";
 import type { Raid, RaidStep } from "../lib/raids";
-import { relativeBearing, type PlayerFix } from "../lib/navigator";
+import type { PlayerFix } from "../lib/navigator";
 import { OBJECTIVE_LABEL } from "../lib/quests";
-import { layerRu, type DetailRoute } from "../lib/navdetail";
+import { guidance, type Guide } from "../lib/hudModel";
 
 export interface Session {
     raid: Raid;
@@ -38,7 +38,7 @@ interface Props {
     onStop?: () => void;
     raidStartFromLog?: number;
     /** Путь от игрока до цели по сетке проходимости. */
-    guide?: { points: [number, number][]; length: number; detail?: DetailRoute };
+    guide?: Guide;
     /** Компактный вид: стрелка, дистанция, цель и таймер — для окна поверх игры. */
     compact?: boolean;
     onToggleCompact?: () => void;
@@ -49,24 +49,6 @@ interface Props {
     /** Позицию рисует симулятор (отладка) — предупреждаем, чтобы не путать с игрой. */
     sim?: boolean;
 }
-
-const LOOKAHEAD_M = 20;
-
-/** Точка на пути в LOOKAHEAD_M метрах от начала — туда и показывает стрелка. */
-function lookahead(points: [number, number][]): { x: number; z: number } {
-    let left = LOOKAHEAD_M;
-    for (let i = 1; i < points.length; i++) {
-        const [x0, z0] = points[i - 1];
-        const [x1, z1] = points[i];
-        const d = Math.hypot(x1 - x0, z1 - z0);
-        if (d >= left) return { x: x0 + ((x1 - x0) * left) / d, z: z0 + ((z1 - z0) * left) / d };
-        left -= d;
-    }
-    const [x, z] = points[points.length - 1];
-    return { x, z };
-}
-
-const FLOOR_M = 3.2;
 
 /** Текущее время раз в секунду — только для HUD, не для всего приложения. */
 function useNow() {
@@ -104,59 +86,7 @@ export default function Hud({ map, session, fix, target, remaining, extract, onD
     const goal: Vec3 | undefined = target?.point ?? extract?.position;
     const goalName = target ? target.stop.task.name : extract ? `Выход: ${extract.name}` : "Маршрут пройден";
 
-    let distance: number | undefined;
-    let arrowDeg: number | undefined;
-    let turnText = "";
-    let floorText = "";
-    if (fix && goal) {
-        // по реальному пути — к ближайшему повороту, иначе напрямик
-        const aim = guide && guide.points.length > 1 ? { ...lookahead(guide.points), y: goal.y } : goal;
-        const dx = aim.x - fix.position.x;
-        const dz = aim.z - fix.position.z;
-        distance = guide ? guide.length : Math.hypot(goal.x - fix.position.x, goal.z - fix.position.z);
-        const rel = relativeBearing(fix, aim);
-        if (rel !== undefined) {
-            arrowDeg = rel;
-            const a = Math.abs(Math.round(rel));
-            turnText = a < 15 ? "прямо" : a > 160 ? "развернись" : `${rel > 0 ? "направо" : "налево"} ${a}°`;
-        } else {
-            const [sx, sy] = screenVec(map, undefined, dx, dz);
-            arrowDeg = (Math.atan2(sx, -sy) * 180) / Math.PI;
-            turnText = "по карте";
-        }
-        const dy = goal.y - fix.position.y;
-        if (Math.abs(dy) > FLOOR_M * 0.8) {
-            const floors = Math.max(1, Math.round(Math.abs(dy) / FLOOR_M));
-            floorText = `${dy > 0 ? "▲ выше" : "▼ ниже"} на ${floors} эт.`;
-        }
-    }
-    // ближайшее действие по пути: вход, лестница
-    let nextAction = "";
-    if (guide?.detail && guide.points.length > 1) {
-        const pts = guide.points;
-        const cum = [0];
-        for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const along = (x: number, z: number) => {
-            let bi = 0;
-            let bd = Infinity;
-            pts.forEach(([px, pz], i) => {
-                const dd = Math.hypot(px - x, pz - z);
-                if (dd < bd) {
-                    bd = dd;
-                    bi = i;
-                }
-            });
-            return cum[bi];
-        };
-        const ev = guide.detail.events[0];
-        if (ev) {
-            const d = Math.max(0, Math.round(along(ev.x, ev.z)));
-            const what = ev.kind === "door-in" ? "вход в здание" : ev.kind === "door-out" ? "выход на улицу" : `${ev.kind === "up" ? "▲ наверх" : "▼ вниз"}: ${layerRu(ev.toLayerName ?? "")}`;
-            nextAction = d < 3 ? what : `${what} · через ${d} м`;
-        }
-    }
-    const straightDist = fix && goal ? Math.hypot(goal.x - fix.position.x, goal.z - fix.position.z) : undefined;
-    const arrived = straightDist !== undefined && straightDist < 7 && !floorText;
+    const { distance, arrowDeg, turnText, floorText, nextAction, arrived } = guidance(map, fix, goal, guide);
     const age = fix ? Math.round((now - fix.time) / 1000) : undefined;
     const behind = target ? elapsed - target.eta : 0;
 
@@ -202,7 +132,7 @@ export default function Hud({ map, session, fix, target, remaining, extract, onD
                         "—"
                     )}
                     <div className="hud-turn">{turnText}</div>
-                    {guide && <div className="hud-path">по пути · ~{Math.max(1, Math.round((guide.length * 1.1) / 2.2 / 60))} мин</div>}
+                    {guide && !guide.blocked && <div className="hud-path">по пути · ~{Math.max(1, Math.round((guide.length * 1.1) / 2.2 / 60))} мин</div>}
                     {floorText && <div className="hud-floor">{floorText}</div>}
                     {nextAction && <div className="hud-next">{nextAction}</div>}
                 </div>

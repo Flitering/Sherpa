@@ -1,3 +1,4 @@
+import { visible } from "./visible";
 // Web Worker: многоэтажный поиск пути по подробной сетке (комнаты, проёмы, лестницы).
 
 export {};
@@ -151,28 +152,6 @@ function simplifyDP(cost: Uint8Array, W: number, path: number[], keepCells: Set<
     return path.filter((_, k) => keep[k]);
 }
 
-function visible(cost: Uint8Array, W: number, a: number, b: number, limit: number): boolean {
-    let x0 = a % W, y0 = (a / W) | 0;
-    const x1 = b % W, y1 = (b / W) | 0;
-    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
-    const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
-    let err = dx + dy;
-    for (;;) {
-        const c = cost[y0 * W + x0];
-        if (!c || c > limit) return false;
-        if (x0 === x1 && y0 === y1) return true;
-        const e2 = 2 * err;
-        if (e2 >= dy) {
-            err += dy;
-            x0 += sx;
-        }
-        if (e2 <= dx) {
-            err += dx;
-            y0 += sy;
-        }
-    }
-}
-
 self.onmessage = (e: MessageEvent) => {
     const m = e.data as { id: number; w: number; h: number; cellMeters: number; layers: LayerIn[]; from: { l: number; c: number }; to: { l: number; c: number } };
     try {
@@ -180,8 +159,8 @@ self.onmessage = (e: MessageEvent) => {
         const N = W * H;
         const factors = layers.map((l) => clearanceFactor(l.cost, W, H, CELL));
         const L = layers.length;
-        const from = snap(layers[m.from.l].cost, W, H, m.from.c, 60);
-        const to = snap(layers[m.to.l].cost, W, H, m.to.c, 60);
+        const from = snap(layers[m.from.l].cost, W, H, m.from.c, Math.ceil(1 / CELL));
+        const to = snap(layers[m.to.l].cost, W, H, m.to.c, Math.ceil(1 / CELL));
         if (from < 0 || to < 0) {
             (self as unknown as Worker).postMessage({ id: m.id, result: null, reason: `snap from=${from} to=${to}` });
             return;

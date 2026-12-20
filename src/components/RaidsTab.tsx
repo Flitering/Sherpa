@@ -79,7 +79,9 @@ export default function RaidsTab(p: Props) {
                 </div>
             </div>
             <div className={"routes-state " + p.routesState}>{p.routesState === "real" && !p.map.display.svgPath
-                ? "Примерный путь по плану этажа. Пунктир показывает направление без расчёта проходов."
+                ? p.plan.raids.some(r => r.approximate?.some(Boolean))
+                    ? "Часть проходов не найдена. Для этих участков показано только примерное время."
+                    : "Путь по схеме этажа. У лестницы указан следующий этаж."
                 : ROUTES_TEXT[p.routesState]}</div>
 
             <div className="exits">

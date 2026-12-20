@@ -7,7 +7,16 @@ import { relativeBearing, type PlayerFix } from "./navigator";
 import { OBJECTIVE_LABEL } from "./quests";
 import { layerRu, type DetailRoute } from "./navdetail";
 import { fmtMin, type Raid } from "./raids";
-import { floorIndex, indoor, LEVEL_RU } from "./indoor";
+import type { Section } from "./passages";
+
+export interface Guide {
+    points: [number, number][];
+    length: number;
+    detail?: DetailRoute;
+    sections?: Section[];
+    blocked?: boolean;
+    pending?: boolean;
+}
 
 const LOOKAHEAD_M = 20;
 const FLOOR_M = 3.2;
@@ -84,7 +93,7 @@ export interface HudInput {
     target?: RaidStep;
     remaining: RaidStep[];
     extract?: MapPoint;
-    guide?: { points: [number, number][]; length: number; detail?: DetailRoute };
+    guide?: Guide;
     screenshotKey: string;
     now: number;
     /** Позицию рисует симулятор движения (отладка). */
@@ -95,19 +104,21 @@ export interface HudInput {
     emptied?: Record<string, number>;
 }
 
-export function computeHud(inp: HudInput): HudModel {
-    const { map, raid, fix, target, extract, guide } = inp;
-    const goal: Vec3 | undefined = target?.point ?? extract?.position;
-    const goalName = target ? target.stop.task.name : extract ? `Выход: ${extract.name}` : "Маршрут пройден";
-
+export function guidance(map: GameMap, fix?: PlayerFix, goal?: Vec3, guide?: Guide) {
+    if (guide?.blocked) return {
+        distance: undefined, arrowDeg: undefined, arrived: false, floorText: "",
+        turnText: guide.pending ? "Расчёт пути…" : "Нет пути", nextAction: guide.pending ? "" : "Проверь этаж и проходы",
+    };
+    const first = guide?.sections?.[0];
     let distance: number | undefined;
     let arrowDeg: number | undefined;
     let turnText = "";
     let floorText = "";
     if (fix && goal) {
-        // по реальному пути — к ближайшему повороту, иначе напрямик
-        const inside = indoor(map.display);
-        const aim = guide && guide.points.length > 1 ? { ...lookahead(guide.points, inside ? 4 : LOOKAHEAD_M), y: goal.y } : goal;
+        const turn = guide?.points[1];
+        const aim = turn && (first || guide.detail)
+            ? { x: turn[0], z: turn[1], y: fix.position.y }
+            : turn ? { ...lookahead(guide.points, LOOKAHEAD_M), y: goal.y } : goal;
         distance = guide ? guide.length : Math.hypot(goal.x - fix.position.x, goal.z - fix.position.z);
         const rel = relativeBearing(fix, aim);
         if (rel !== undefined) {
@@ -120,13 +131,11 @@ export function computeHud(inp: HudInput): HudModel {
             turnText = "по карте";
         }
         const dy = goal.y - fix.position.y;
-        if (inside) {
-            const destination = floorIndex(map.display, goal);
-            if (destination !== floorIndex(map.display, fix.position)) {
-                const name = map.display.layers[destination]?.name;
-                const label = name ? LEVEL_RU[name] ?? name : map.key === "icebreaker" ? "Лазарет" : "1 этаж";
-                floorText = (dy > 0 ? "▲ " : "▼ ") + label;
-                turnText = "направление к цели";
+        if (first) {
+            floorText = first.stair ?? "";
+            if (first.points.length < 2 || (first.stair && first.length < 1)) {
+                arrowDeg = undefined;
+                turnText = first.stair ? "лестница" : "";
             }
         } else if (Math.abs(dy) > FLOOR_M * 0.8) {
             const floors = Math.max(1, Math.round(Math.abs(dy) / FLOOR_M));
@@ -135,8 +144,15 @@ export function computeHud(inp: HudInput): HudModel {
     }
 
     // ближайшее действие по пути: вход, лестница
-    let nextAction = "";
-    if (guide?.detail && guide.points.length > 1) {
+    let nextAction = first?.stair && first.length >= 1 ? `Лестница через ${Math.round(first.length)} м` : "";
+    if (first?.door !== undefined) {
+        nextAction = first.door < 1.5 ? "Пройди через дверь" : `Дверь через ${Math.round(first.door)} м`;
+    }
+    if (guide?.detail) {
+        if (guide.points.length < 2) {
+            arrowDeg = undefined;
+            turnText = "";
+        }
         const pts = guide.points;
         const cum = [0];
         for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
@@ -157,7 +173,17 @@ export function computeHud(inp: HudInput): HudModel {
         }
     }
 
-    const straight = fix && goal ? Math.hypot(goal.x - fix.position.x, goal.z - fix.position.z) : undefined;
+    const remaining = guide ? guide.length : fix && goal ? Math.hypot(goal.x - fix.position.x, goal.z - fix.position.z) : undefined;
+    const arrived = remaining !== undefined && remaining < (first || guide?.detail ? 2 : 7) && first?.door === undefined && !floorText && !guide?.detail?.events.length;
+    return { distance, arrowDeg, turnText, floorText, nextAction, arrived };
+}
+
+export function computeHud(inp: HudInput): HudModel {
+    const { map, raid, fix, target, extract, guide } = inp;
+    const goal: Vec3 | undefined = target?.point ?? extract?.position;
+    const goalName = target ? target.stop.task.name : extract ? `Выход: ${extract.name}` : "Маршрут пройден";
+
+    const directions = guidance(map, fix, goal, guide);
     const elapsed = (inp.now - inp.timerStart) / 1000;
     const idx = target ? raid.steps.indexOf(target) : -1;
     return {
@@ -177,13 +203,8 @@ export function computeHud(inp: HudInput): HudModel {
                 ? { left: target.stop.points.length, empty: inp.emptied?.[target.stop.id] ?? 0 }
                 : undefined,
         fix: fix ? { ...fix.position, heading: fix.heading, time: fix.time } : undefined,
-        distance,
-        arrowDeg,
-        turnText,
-        floorText,
-        nextAction,
-        pathMin: guide ? Math.max(1, Math.round((guide.length * 1.1) / 2.2 / 60)) : undefined,
-        arrived: straight !== undefined && straight < 7 && !floorText,
+        ...directions,
+        pathMin: guide && !guide.blocked ? Math.max(1, Math.round((guide.length * 1.1) / 2.2 / 60)) : undefined,
         guide: guide?.points,
         note: inp.note,
         points: inp.remaining.flatMap((s) => {

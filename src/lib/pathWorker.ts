@@ -1,3 +1,4 @@
+import { visible } from "./visible";
 // Web Worker: поиск путей по сетке проходимости без блокировки интерфейса.
 //
 // Чтобы маршрут выглядел «по-человечески», как в навигаторах:
@@ -277,28 +278,6 @@ function humanPath(a: number, b: number): number[] | null {
 }
 
 /** Отрезок проходим: все клетки непроходимые не задеты, дороже limit — нет. */
-function clearLine(a: number, b: number, limit: number): boolean {
-    let x0 = a % W, y0 = (a / W) | 0;
-    const x1 = b % W, y1 = (b / W) | 0;
-    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
-    const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
-    let err = dx + dy;
-    for (;;) {
-        const c = cost[y0 * W + x0];
-        if (!c || c > limit) return false;
-        if (x0 === x1 && y0 === y1) return true;
-        const e2 = 2 * err;
-        if (e2 >= dy) {
-            err += dy;
-            x0 += sx;
-        }
-        if (e2 <= dx) {
-            err += dx;
-            y0 += sy;
-        }
-    }
-}
-
 /**
  * Упрощение Дугласа–Пекера: оставляем вершины, отклонение от которых больше tol,
  * и только если упрощённый отрезок не дороже исходного участка.
@@ -328,7 +307,7 @@ function simplify(path: number[], tolM = 1.2): Int32Array {
             maxCost = Math.max(maxCost, cost[path[k]]);
         }
         const limit = Math.max(cost[path[i]], cost[path[j]], maxCost);
-        if (wd > tol || !clearLine(path[i], path[j], limit)) {
+        if (wd > tol || !visible(cost, W, path[i], path[j], limit)) {
             const k = worst > 0 ? worst : (i + j) >> 1;
             keep[k] = 1;
             stack.push([i, k], [k, j]);

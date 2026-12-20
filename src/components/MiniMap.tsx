@@ -3,7 +3,7 @@ import L from "leaflet";
 import type { MapDisplay } from "../types";
 import { makeCRS, toBounds } from "../lib/crs";
 import { loadSvgText } from "../lib/useNavGrid";
-import { floorPath } from "../lib/indoor";
+import { floorPath, indoor } from "../lib/indoor";
 import { loadStyled, styledBounds, styledUrl } from "../lib/styledMaps";
 import type { HudPoint } from "../lib/hudModel";
 
@@ -272,9 +272,9 @@ export default function MiniMap({ display, mapKey, color, fix, points, guide, ex
         if (fix && guide && guide.length > 1) {
             const ahead = Math.min(radius * 0.5, 40);
             const far = guide.find(([x, z]) => Math.hypot(x - fix.x, z - fix.z) >= ahead);
-            const [x, z] = far ?? guide[guide.length - 1];
+            const [x, z] = indoor(display) ? guide[1] : far ?? guide[guide.length - 1];
             aim = { x, z };
-        } else if (fix && target) aim = target;
+        } else if (fix && target && !guide) aim = target;
         if (aim) {
             const [ax, ay] = base.toPx(aim);
             // те же преобразования, что у карты: сдвиг к игроку, поворот «вперёд — вверх»
