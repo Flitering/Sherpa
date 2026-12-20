@@ -1,3 +1,4 @@
+import type { Section } from "../lib/passages";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import type { Bundle, GameMap, LayerExtent, MapLayer, Vec3 } from "../types";
@@ -39,6 +40,8 @@ interface Props {
     availableExtracts?: Set<string>;
     fix?: PlayerFix;
     /** Путь игрок → цель (навигатор). */
+    section?: Section;
+    straight: boolean;
     guide?: [number, number][];
     /** Подробный маршрут к цели: подход, участки по этажам, входы и лестницы. */
     detail?: DetailRoute;
@@ -61,6 +64,15 @@ interface Props {
 
 export default memo(MapView);
 
+function stairMarker(g: L.LayerGroup, section: Section) {
+    const end = section.points[section.points.length - 1];
+    if (!end || !section.stair) return;
+    L.marker(toLatLng({ x: end[0], z: end[1] }), {
+        icon: L.divIcon({ className: "detail-ev stair", html: escapeHtml(section.stair), iconSize: [0, 0] }),
+        zIndexOffset: 1500,
+    }).bindTooltip("Лестница " + escapeHtml(section.stair)).addTo(g);
+}
+
 function MapView(props: Props) {
     const { map: gameMap } = props;
     const display = gameMap.display;
@@ -75,7 +87,7 @@ function MapView(props: Props) {
     const [level, setLevel] = useState(-1);
     const [svgReady, setSvgReady] = useState(0);
     const [zoom, setZoom] = useState(0);
-    const [detailMode, setDetailMode] = useState<"auto" | "plan" | "hd">("auto");
+    const [detailMode, setDetailMode] = useState<"auto" | "plan" | "hd">("plan");
     const [tileError, setTileError] = useState(false);
     const hasBoth = !!display.svgPath && !!display.tilePath;
     const [style, setStyle] = useState<"svg" | "tile">("svg");
@@ -85,6 +97,16 @@ function MapView(props: Props) {
     const decks = useMemo(() => levels.map((l, i) => ({
         id: l.tilePath === display.tilePath ? -1 : i, name: LEVEL_RU[l.name] ?? l.name, y: l.extents?.[0]?.height[0] ?? 0,
     })).sort((a, b) => a.y - b.y), [levels, display]);
+    const taskFloors = new Set<number>();
+    if (display.key === "icebreaker") {
+        for (const raid of props.plan.raids) {
+            for (const step of raid.steps) {
+                if (!props.doneStops.has(step.stop.id)) {
+                    for (const point of step.stop.points) taskFloors.add(floorIndex(display, point.position));
+                }
+            }
+        }
+    }
     const deck = decks.findIndex(d => d.id === level);
     const floorUrl = levels[level]?.tilePath ?? display.tilePath;
     const showHD = inside && (detailMode === "hd" || (detailMode === "auto" && zoom >= 4));
@@ -92,6 +114,20 @@ function MapView(props: Props) {
         if (level >= 0) return levels[level]?.extents;
         return display.heightRange ? [{ height: display.heightRange }] : undefined;
     }, [level, display, levels]);
+
+    // Масштаб меняем только при ручном выборе палубы. Слежение сохраняет зум игрока.
+    function selectDeck(id: number) {
+        setLevel(id);
+        const url = levels[id]?.tilePath ?? display.tilePath;
+        const box = url && base.current.styledIdx?.[url]?.focus;
+        if (!box || props.follow || display.coordinateRotation !== 180) return;
+        // На Ледоколе единица SVG равна 0,1 м, ось x направлена влево.
+        const [x, z, width, height] = box;
+        const bounds = toBounds([[-x / 10, z / 10], [-(x + width) / 10, (z + height) / 10]]);
+        lmap.current?.fitBounds(bounds, {
+            animate: false, maxZoom: 5, paddingTopLeft: [30, 56], paddingBottomRight: [30, 88],
+        });
+    }
 
     // ---- создание карты ----
     useEffect(() => {
@@ -108,7 +144,7 @@ function MapView(props: Props) {
         });
         lmap.current = m;
         setLevel(-1);
-        setDetailMode("auto");
+        setDetailMode("plan");
 
         let cancelled = false;
         if (useTile && display.tilePath) {
@@ -123,7 +159,7 @@ function MapView(props: Props) {
             };
             if (display.svgPath) addTiles(); // «спутник» у карт со схемой
             else
-                // у карт без SVG — своя перекрашенная схема, если она готова, иначе тайлы как есть
+                // У поэтажных планов Sherpa и тайлов HD одна координатная сетка.
                 loadStyled().then((idx) => {
                     if (cancelled) return;
                     const e = idx[display.tilePath!];
@@ -153,10 +189,6 @@ function MapView(props: Props) {
         }
         if (inside) {
             m.fitBounds(bounds, { paddingTopLeft: [12, 42], paddingBottomRight: [12, 46] });
-            if (display.key === "icebreaker") {
-                // Границы исходного слоя включают пустое поле перед носом.
-                m.fitBounds(toBounds([[-18, -20], [18, 49]]), { paddingTopLeft: [16, 54], paddingBottomRight: [16, 80] });
-            }
             L.control.scale({ imperial: false, position: "bottomright", maxWidth: 92 }).addTo(m);
         } else m.fitBounds(bounds);
         for (const k of ["hazards", "labels", "extracts", "other", "raids", "player"] as const) layers.current[k] = L.layerGroup().addTo(m);
@@ -387,7 +419,7 @@ function MapView(props: Props) {
         g.clearLayers();
         if (!props.showExtracts) return;
         for (const e of gameMap.extracts) {
-            if (e.faction === "scav") continue;
+            if (e.faction === "scav" || (inside && lvl(e.position))) continue;
             const chosen = chosenExtract === e.name;
             const off = props.availableExtracts && !props.availableExtracts.has(e.name);
             const cond = e.paid ? " · платный" : e.needsSwitch ? " · нужен рубильник" : "";
@@ -472,6 +504,7 @@ function MapView(props: Props) {
                 const total = st.stop.points.length;
                 st.stop.points.forEach((pt, pi) => {
                     const off = lvl(pt.position, pt.top, pt.bottom);
+                    if (inside && off && !props.straight) return;
                     if (pt.outline) {
                         L.polygon(pt.outline.map(([x, z]) => toLatLng({ x, z })), { color, weight: 1.5, fillOpacity: 0.15, className: "zone" + off + dim, interactive: false }).addTo(g);
                     }
@@ -479,8 +512,10 @@ function MapView(props: Props) {
                     // другие места, где может быть цель (точки появления предмета, запасные зоны): маршрут ведёт
                     // к ближайшему, но подойдёт любое
                     const done = props.doneStops.has(st.stop.id);
-                    const link = L.polyline([toLatLng(st.point), toLatLng(pt.position)], { color, className: "alt-link" + dim + (done ? " done" : ""), interactive: false }).addTo(g);
-                    join(st.stop.id, link);
+                    if (!inside || props.straight) {
+                        const link = L.polyline([toLatLng(st.point), toLatLng(pt.position)], { color, className: "alt-link" + dim + (done ? " done" : ""), interactive: false }).addTo(g);
+                        join(st.stop.id, link);
+                    }
                     const m = L.marker(toLatLng(pt.position), {
                         icon: L.divIcon({ className: "stop-alt" + dim + (done ? " done" : "") + off, html: `<span style="--rc:${color}">${ri + 1}.${si + 1}</span>`, iconSize: [22, 16] }),
                         zIndexOffset: dim ? -100 : 500,
@@ -495,15 +530,16 @@ function MapView(props: Props) {
                     join(st.stop.id, m);
                 });
             });
-            if (raid.legs?.length) {
+            if (inside && !props.straight) {
+                for (const section of raid.sections ?? []) {
+                    if (section.floor !== level) continue;
+                    const line = section.points.map(([x, z]) => toLatLng({ x, z }));
+                    if (line.length > 1) L.polyline(line, { color, className: "route-line real" + dim + faint, interactive: false }).addTo(g);
+                    if (!dim && !props.section) stairMarker(g, section);
+                }
+            } else if (raid.legs?.length) {
                 const lines = raid.legs.map((leg) => leg.map(([x, z]) => toLatLng({ x, z })));
-                if (inside) {
-                    const stops = [...(raid.spawn ? [raid.spawn] : []), ...raid.steps.map(s => s.point), ...(raid.extract ? [raid.extract.position] : [])];
-                    lines.forEach((line, k) => {
-                        if (stops[k] && stops[k + 1] && floorIndex(display, stops[k]) !== level && floorIndex(display, stops[k + 1]) !== level) return;
-                        L.polyline(line, { color, className: "route-line" + (raid.approximate?.[k] ? "" : " real") + dim + faint, interactive: false }).addTo(g);
-                    });
-                } else L.polyline(lines, { color, className: "route-line real" + dim + faint, interactive: false }).addTo(g);
+                L.polyline(lines, { color, className: "route-line real" + dim + faint, interactive: false }).addTo(g);
             } else {
                 const line: L.LatLngTuple[] = [];
                 if (raid.spawn) line.push(toLatLng(raid.spawn));
@@ -511,13 +547,14 @@ function MapView(props: Props) {
                 if (raid.extract) line.push(toLatLng(raid.extract.position));
                 if (line.length > 1) L.polyline(line, { color, className: "route-line" + dim + faint, interactive: false }).addTo(g);
             }
-            if (raid.spawn && !dim) {
+            if (raid.spawn && !dim && (!inside || !lvl(raid.spawn))) {
                 L.marker(toLatLng(raid.spawn), { icon: L.divIcon({ className: "spawn-pin", html: "S", iconSize: [18, 18] }) })
                     .bindTooltip(raid.startHere ? "Старт маршрута — твоя позиция (по скриншоту)" : raid.spawnKnown ? "Точка спавна (по скриншоту)" : "Вероятный спавн (ближайший к первой точке)")
                     .addTo(g);
             }
             raid.steps.forEach((s, i) => {
                 const pt = s.stop.points.find((p) => p.position === s.point);
+                if (inside && !props.straight && lvl(s.point, pt?.top, pt?.bottom)) return;
                 const done = props.doneStops.has(s.stop.id);
                 const target = props.targetStop === s.stop.id;
                 const shared = s.stop.players.length > 1;
@@ -534,7 +571,7 @@ function MapView(props: Props) {
                 const destination = floorIndex(display, s.point);
                 const floorName = destination === -1 && display.key === "the-lab" ? "1 этаж" : decks.find(d => d.id === destination)?.name;
                 const where = (inside && floorName ? `<br><b>${escapeHtml(floorName)}</b>` : "") +
-                    (places > 1 ? `<br><span class="muted">Одно из ${places} возможных мест (связаны пунктиром) — ближайшее по маршруту</span>` : "") +
+                    (places > 1 ? `<br><span class="muted">Одно из ${places} возможных мест, ближайшее по маршруту</span>` : "") +
                     (pt?.approx ? `<br><span class="muted">место по карте вики, примерно ±10 м</span>` : "");
                 m.bindTooltip(`<b>${escapeHtml(s.stop.task.name)}</b><br>${escapeHtml(s.stop.objective.text)}${where}`, { direction: "top", offset: [0, -12] });
                 m.on("click", () => onSelectRef.current(s.stop.id, ri));
@@ -548,7 +585,7 @@ function MapView(props: Props) {
             }
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [props.plan, sel, props.doneStops, props.targetStop, faintRoutes, activeExtents, mapGen, canEmpty]);
+    }, [props.plan, sel, props.doneStops, props.targetStop, faintRoutes, activeExtents, mapGen, canEmpty, level, props.straight, !!props.section]);
 
     // ---- игрок ----
     // Без зависимости от зума: раньше слежение дёргало карту обратно после каждого приближения.
@@ -563,6 +600,8 @@ function MapView(props: Props) {
         if (props.simTrail && props.simTrail.length > 1) {
             L.polyline(props.simTrail.map((p) => toLatLng(p)), { className: "sim-line", interactive: false }).addTo(g);
         }
+        if (inside && floorIndex(display, fix.position) !== level) return;
+        if (props.section?.floor === level) stairMarker(g, props.section);
         if (props.guide && props.guide.length > 1) {
             L.polyline(props.guide.map(([x, z]) => toLatLng({ x, z })), { className: "guide-line", interactive: false }).addTo(g);
         }
@@ -588,7 +627,7 @@ function MapView(props: Props) {
         // иначе перерисовка слоя обрывает перетаскивание
         if (settable) mk.on("dragend", () => props.onPlace?.(fromLatLng(mk.getLatLng())));
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [props.fix, props.guide, props.simTrail, props.sim, mapGen]);
+    }, [props.fix, level, props.section, props.guide, props.simTrail, props.sim, mapGen]);
 
     // ---- симулятор: клик по карте ставит позицию игрока ----
     useEffect(() => {
@@ -617,10 +656,11 @@ function MapView(props: Props) {
     // ---- подробный маршрут ----
     const currentSvgLayer = level >= 0 ? levels[level]?.svgLayer ?? null : null;
     useEffect(() => {
-        // при новом маршруте показываем этаж цели
+        // При слежении остаёмся на этаже игрока, в плане показываем цель.
         const r = props.detail;
         if (!r) return;
-        const idx = r.targetLayer.svgLayer ? levels.findIndex((l) => l.svgLayer === r.targetLayer.svgLayer) : -1;
+        const layer = props.follow ? r.segments[0]?.svgLayer : r.targetLayer.svgLayer;
+        const idx = layer ? levels.findIndex((l) => l.svgLayer === layer) : -1;
         setLevel(idx);
         // приближаемся к участку у цели (подробная часть + последние метры подхода)
         const pts = [...r.approach.slice(-2), ...r.segments.flatMap((s) => s.points)];
@@ -640,11 +680,13 @@ function MapView(props: Props) {
         if (r.approach.length > 1) L.polyline(ll(r.approach), { className: "detail-line" + (currentSvgLayer ? " other" : ""), interactive: false }).addTo(g);
         for (const sg of r.segments) {
             const here = sg.svgLayer === currentSvgLayer;
+            if (!here && props.follow) continue;
             L.polyline(ll(sg.points), { className: "detail-line" + (here ? "" : " other"), interactive: false })
                 .bindTooltip(escapeHtml(layerRu(sg.layerName)), { sticky: true })
                 .addTo(g);
         }
         for (const e of r.events) {
+            if (props.follow && e.layerName !== r.segments[0]?.layerName) continue;
             const isStair = e.kind === "up" || e.kind === "down";
             const html = e.kind === "door-in" ? "ВХОД" : e.kind === "door-out" ? "ВЫХОД" : `${e.kind === "up" ? "▲" : "▼"} ${layerRu(e.toLayerName ?? "")}`;
             L.marker(toLatLng(e), {
@@ -654,7 +696,7 @@ function MapView(props: Props) {
                 .bindTooltip(isStair ? `Лестница: ${escapeHtml(layerRu(e.layerName))} → ${escapeHtml(layerRu(e.toLayerName ?? ""))}` : html === "ВХОД" ? "Вход в здание" : "Выход на улицу")
                 .addTo(g);
         }
-    }, [props.detail, currentSvgLayer, gameMap.key, useTile]);
+    }, [props.detail, props.follow, currentSvgLayer, gameMap.key, useTile]);
 
     // ---- фокус ----
     // только по новому выбору (seq) и только на своей карте: раньше смена карты (и её зума)
@@ -675,11 +717,11 @@ function MapView(props: Props) {
             {inside && <div className="indoor-panel">
                 <div className="indoor-title">{gameMap.name}</div>
                 {display.key === "icebreaker" ? <div className="deck">
-                    <button title="Палубой ниже" disabled={deck <= 0} onClick={() => setLevel(decks[deck - 1].id)}>↓</button>
-                    <select aria-label="Палуба" value={level} onChange={e => setLevel(Number(e.target.value))}>
-                        {decks.map((d, i) => <option key={d.id} value={d.id}>{String(i).padStart(2, "0")} · {d.name}</option>)}
+                    <button title="Палубой ниже" disabled={deck <= 0} onClick={() => selectDeck(decks[deck - 1].id)}>↓</button>
+                    <select aria-label="Палуба" value={level} onChange={e => selectDeck(Number(e.target.value))}>
+                        {decks.map((d, i) => <option key={d.id} value={d.id}>{String(i).padStart(2, "0")} · {d.name}{taskFloors.has(d.id) ? " · цель" : ""}</option>)}
                     </select>
-                    <button title="Палубой выше" disabled={deck < 0 || deck >= decks.length - 1} onClick={() => setLevel(decks[deck + 1].id)}>↑</button>
+                    <button title="Палубой выше" disabled={deck < 0 || deck >= decks.length - 1} onClick={() => selectDeck(decks[deck + 1].id)}>↑</button>
                 </div> : levels.length ? <div className="deck">
                     {[...decks, { id: -1, name: "1 этаж", y: 0 }].sort((a, b) => a.y - b.y).map(d =>
                         <button key={d.id} aria-pressed={level === d.id} onClick={() => setLevel(d.id)}>{d.name}</button>)}
@@ -687,9 +729,9 @@ function MapView(props: Props) {
                 <div className="deck">
                     <select aria-label="Детализация карты" className="detail-mode" value={detailMode}
                         onChange={e => setDetailMode(e.target.value as typeof detailMode)}
-                        title="Авто: при приближении загружается детальная карта с Tarkov.dev. Схема доступна без сети.">
+                        title="SVG Sherpa доступна без сети. В режиме «Авто» при приближении загружаются тайлы Tarkov.dev.">
                         <option value="auto">Авто{showHD ? " · HD" : ""}</option>
-                        <option value="plan">Схема</option>
+                        <option value="plan">SVG Sherpa</option>
                         <option value="hd">HD</option>
                     </select>
                 </div>
@@ -714,7 +756,9 @@ function MapView(props: Props) {
                 </div>
             )}
             <div className="map-credit">
-                Карта: {display.author ? <a href={display.authorLink} target="_blank" rel="noreferrer">{display.author}</a> : "tarkov.dev"} · данные tarkov.dev
+                {inside && !showHD ? "SHERPA · SVG" : (
+                    <>Карта {display.author ? <a href={display.authorLink} target="_blank" rel="noreferrer">{display.author}</a> : "tarkov.dev"} · данные tarkov.dev</>
+                )}
             </div>
         </div>
     );

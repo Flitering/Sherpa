@@ -162,18 +162,18 @@ export async function buildDetailGrid(map: GameMap, svgText: string, center: { x
         if (!l.svgLayer) continue;
         const px = await render(svgText, (g) => g.id === l.svgLayer, FLOOR_CSS, viewBox, w, h);
         const f = classifyFloor(px, n);
-        if (!f.any) continue;
+        // Пустой слой запрещает переход сразу через два перекрытия.
         layers.push({ name: l.name, svgLayer: l.svgLayer, extents: l.extents, cost: f.cost, stairs: f.stairs });
     }
-    // порядок снизу вверх по высоте
-    const mid = (l: DetailLayer) => {
-        const e = l.extents?.[0]?.height;
-        if (!e) return 0;
-        const lo = Math.max(e[0], -50);
-        const hi = Math.min(e[1], 80);
-        return (lo + hi) / 2;
+    // Высоты разных зданий перекрываются (например, на Резерве).
+    // Для нумерованных этажей порядок задан названием слоя.
+    const rank = (l: DetailLayer) => {
+        if (l === ground) return 1;
+        const number = parseInt(l.name, 10);
+        if (Number.isFinite(number)) return number;
+        return (l.extents?.[0]?.height[0] ?? 0) < 0 ? 0 : 2;
     };
-    layers.sort((a, b) => mid(a) - mid(b));
+    layers.sort((a, b) => rank(a) - rank(b));
 
     const layerOf = (p: Vec3) => {
         // сначала дополнительные этажи (у них узкие диапазоны), потом основной
@@ -286,10 +286,8 @@ export async function detailRoute(
     let startLayer = grid.layerOf(from);
     const fromInside = Math.abs(from.x - grid.center.x) < margin && Math.abs(from.z - grid.center.z) < margin;
     if (!fromInside) {
-        const path = overviewPath ?? [
-            [from.x, from.z],
-            [to.x, to.z],
-        ];
+        if (!overviewPath) return null;
+        const path = overviewPath;
         const e = entryPoint(path, grid.center, margin);
         if (!e) return null;
         approach = [...path.slice(0, e.idx + 1), e.p];
@@ -315,12 +313,6 @@ export async function detailRoute(
         svgLayer: grid.layers[s.layer].svgLayer,
         points: Array.from(s.cells, pt),
     }));
-    // концы — точно в точки
-    if (segments.length) {
-        const last = segments[segments.length - 1].points;
-        last[last.length - 1] = [to.x, to.z];
-        if (!approach.length) segments[0].points[0] = [from.x, from.z];
-    }
     let approachLen = 0;
     for (let i = 1; i < approach.length; i++) approachLen += Math.hypot(approach[i][0] - approach[i - 1][0], approach[i][1] - approach[i - 1][1]);
     return {

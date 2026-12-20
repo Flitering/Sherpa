@@ -1,3 +1,6 @@
+import { onLevel } from "./lib/crs";
+import { calibrateDecks } from "./lib/passages";
+import { indoor } from "./lib/indoor";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Bundle, GameMode, Player, Task, TaskStatus, Vec3 } from "./types";
@@ -11,7 +14,7 @@ import { refineRaids } from "./lib/realRoutes";
 import { loadSvgText, useNavGrid } from "./lib/useNavGrid";
 import { useSticky } from "./lib/sticky";
 import { dataUrl, desktop, desktopDir, type OverlayAction, type OverlayState } from "./lib/desktop";
-import { computeHud, raidOffer, type OverlayModel } from "./lib/hudModel";
+import { computeHud, raidOffer, type Guide, type OverlayModel } from "./lib/hudModel";
 import WindowControls from "./components/TitleBar";
 import { UpdateBadge } from "./components/DesktopPanels";
 import { resetStyled } from "./lib/styledMaps";
@@ -139,7 +142,10 @@ export default function App() {
                 if (!r.ok) throw new Error(`Нет файла данных (${r.status}). Запусти «npm run sync».`);
                 return r.json();
             })
-            .then(setBundle)
+            .then((data: Bundle) => {
+                for (const map of data.maps) calibrateDecks(map.display);
+                setBundle(data);
+            })
             .catch((e) => setError(e.message));
     }, [state.mode, dataRev]);
 
@@ -883,8 +889,11 @@ export default function App() {
     }, [session, visibleFix, isDone, raidSettings, logState?.raidStart]);
 
     // Путь для навигатора: по общей сетке, а у цели (≤140 м) — подробный, через двери и лестницы.
-    const [guide, setGuide] = useState<{ points: [number, number][]; length: number; detail?: DetailRoute }>();
+    const [routeGuide, setGuide] = useState<Guide>();
     const goal = target?.point ?? session?.raid.extract?.position;
+    const blocked: Guide = { blocked: true, points: [], length: 0 };
+    const guide = routeGuide ?? (visibleFix && goal && gameMap && indoor(gameMap.display) && routeMode === "real"
+        ? { ...blocked, pending: navStatus === "loading" || !!svc } : undefined);
     useEffect(() => {
         if (!svc || !visibleFix || !goal || !gameMap) {
             setGuide(undefined);
@@ -892,15 +901,18 @@ export default function App() {
         }
         let cancelled = false;
         (async () => {
+            if (indoor(gameMap.display)) setGuide(undefined);
             const ov = await svc.path(visibleFix.position, goal);
-            let result: typeof guide = ov ?? undefined;
+            let result: Guide | undefined = ov ?? (indoor(gameMap.display) ? blocked : undefined);
             if (gameMap.display.svgPath && straightDist(visibleFix.position, goal) < 140) {
                 const text = await loadSvgText(gameMap.display.svgPath);
                 const d = await detailRoute(gameMap, text, visibleFix.position, goal, ov?.points ?? null);
-                if (d) result = { points: [...d.approach, ...d.segments.flatMap((sg) => sg.points)], length: d.length, detail: d };
+                const floor = (p: typeof goal) => gameMap.display.layers.findIndex(l => l.svgLayer && l.extents && onLevel(p, l.extents));
+                if (!d && (floor(visibleFix.position) >= 0 || floor(goal) >= 0)) result = blocked;
+                if (d) result = { points: [...d.approach, ...(d.segments[0]?.points ?? [])], length: d.length, detail: d };
             }
             if (!cancelled) setGuide(result);
-        })().catch(() => !cancelled && setGuide(undefined));
+        })().catch(() => !cancelled && setGuide(blocked));
         return () => {
             cancelled = true;
         };
@@ -1141,6 +1153,8 @@ export default function App() {
                             showExtracts={showExtracts}
                             showLabels={showLabels}
                             fix={visibleFix}
+                            section={session ? guide?.sections?.[0] : undefined}
+                            straight={routeMode === "straight"}
                             guide={session && !guide?.detail ? guide?.points : undefined}
                             detail={mapDetail}
                             follow={follow && !!session}

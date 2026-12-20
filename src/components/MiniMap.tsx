@@ -3,7 +3,7 @@ import L from "leaflet";
 import type { MapDisplay } from "../types";
 import { makeCRS, toBounds } from "../lib/crs";
 import { loadSvgText } from "../lib/useNavGrid";
-import { floorPath } from "../lib/indoor";
+import { floorPath, indoor } from "../lib/indoor";
 import { loadStyled, styledBounds, styledUrl } from "../lib/styledMaps";
 import type { HudPoint } from "../lib/hudModel";
 
@@ -14,7 +14,7 @@ interface Props {
     fix?: { x: number; y: number; z: number; heading?: number };
     points: HudPoint[];
     guide?: [number, number][];
-    extract?: { x: number; z: number; name: string };
+    extract?: { x: number; y: number; z: number; name: string };
     /** Радиус обзора, м. */
     radius: number;
     /** Прозрачность подложки карты 0..1. */
@@ -80,7 +80,7 @@ function loadBase(mapKey: string, display: MapDisplay, tilePath?: string): Promi
             }
         }
         if (!display.svgPath && tilePath) {
-            // перекрашенная схема растровой карты: кладём её в те же пиксели
+            // план текущего этажа в той же проекции, что и на основной карте
             try {
                 const e = (await loadStyled())[tilePath];
                 if (e) {
@@ -191,7 +191,7 @@ export default function MiniMap({ display, mapKey, color, fix, points, guide, ex
             ctx.setLineDash([]);
         }
         // выход
-        if (extract) {
+        if (extract && floorPath(display, extract) === tilePath) {
             const [ex, ey] = base.toPx(extract);
             ctx.save();
             ctx.translate(ex, ey);
@@ -208,9 +208,9 @@ export default function MiniMap({ display, mapKey, color, fix, points, guide, ex
         }
         // точки маршрута
         for (const p of points) {
+            if (floorPath(display, p) !== tilePath) continue;
             const [px, py] = base.toPx(p);
             ctx.save();
-            if (floorPath(display, p) !== tilePath) ctx.globalAlpha = 0.35;
             ctx.translate(px, py);
             ctx.rotate(-rot);
             const r = (p.target ? 9 : p.alt ? 4 : 6) * lw;
@@ -272,9 +272,9 @@ export default function MiniMap({ display, mapKey, color, fix, points, guide, ex
         if (fix && guide && guide.length > 1) {
             const ahead = Math.min(radius * 0.5, 40);
             const far = guide.find(([x, z]) => Math.hypot(x - fix.x, z - fix.z) >= ahead);
-            const [x, z] = far ?? guide[guide.length - 1];
+            const [x, z] = indoor(display) ? guide[1] : far ?? guide[guide.length - 1];
             aim = { x, z };
-        } else if (fix && target) aim = target;
+        } else if (fix && target && !guide) aim = target;
         if (aim) {
             const [ax, ay] = base.toPx(aim);
             // те же преобразования, что у карты: сдвиг к игроку, поворот «вперёд — вверх»

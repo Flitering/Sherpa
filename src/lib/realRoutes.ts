@@ -2,6 +2,7 @@
 
 import type { GameMap, MapPoint, Vec3 } from "../types";
 import type { PathService } from "./navgrid";
+import type { Section } from "./passages";
 import type { IndoorRoutes } from "./indoorRoutes";
 import { dist as straight, } from "./route";
 import { markBest, objectiveSeconds, pmcExtracts, type Raid, type RaidPlan, type RaidSettings } from "./raids";
@@ -98,9 +99,12 @@ export async function refineRaids(svc: PathService | IndoorRoutes, map: GameMap,
         const seq = [...(s0 >= 0 ? [s0] : []), ...order, ...(endBest >= 0 ? [endBest] : [])];
         const pairs = seq.slice(1).map((pi, k) => [seq[k], pi] as [number, number]);
         const human = await svc.legs(pairs.map(([x, y]) => [pts[x], pts[y]]));
+        const sections = "cellsToPoints" in svc ? undefined : human.flatMap(h =>
+            h && "sections" in h ? h.sections as Section[] : []);
         const legOf = (k: number): [number, number][] => {
             const [x, y] = pairs[k];
             const hp = human[k];
+            if (sections) return hp?.points ?? [];
             if (!hp || hp.points.length < 2) return leg(x, y);
             const p = hp.points.slice();
             p[0] = [pts[x].x, pts[x].z];
@@ -145,7 +149,7 @@ export async function refineRaids(svc: PathService | IndoorRoutes, map: GameMap,
             legs.push(legOf(k));
         }
         const approximate = human.map((path, i) => !path && !paths[Math.min(...pairs[i]) * n + Math.max(...pairs[i])]);
-        out.push({ ...raid, steps, extract, travelSec, taskSec, totalSec: t, legs, lengthM, approximate });
+        out.push({ ...raid, steps, extract, travelSec, taskSec, totalSec: t, legs, sections, lengthM, approximate });
     }
     markBest(out);
     return out;

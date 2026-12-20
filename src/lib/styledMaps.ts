@@ -1,6 +1,4 @@
-// Схемы растровых карт (Лаборатория, Лабиринт, Ледокол), перекрашенные в стиль остальных карт.
-// Готовятся при обновлении данных (electron/stylemaps.mjs); привязаны к сетке тайлов tarkov.dev.
-
+// Схемы Sherpa и резервные планы из локального набора данных.
 import L from "leaflet";
 import type { MapDisplay } from "../types";
 import { makeCRS } from "./crs";
@@ -8,6 +6,9 @@ import { dataUrl } from "./desktop";
 
 export interface StyledEntry {
     file: string;
+    plan?: string;
+    focus?: [number, number, number, number];
+    mask?: string;
     z: number;
     x0: number;
     y0: number;
@@ -20,10 +21,12 @@ let index: Promise<Record<string, StyledEntry>> | null = null;
 
 /** Индекс схем по шаблону адреса тайлов слоя. */
 export function loadStyled(): Promise<Record<string, StyledEntry>> {
-    if (!index)
-        index = fetch(dataUrl("maps/styled/index.json"))
-            .then((r) => (r.ok ? r.json() : {}))
+    if (!index) {
+        const fallback = fetch(dataUrl("maps/styled/index.json"))
+            .then(r => r.ok ? r.json() : {})
             .catch(() => ({}));
+        index = Promise.all([fallback, import("./atlas")]).then(([local, { atlas }]) => ({ ...local, ...atlas }));
+    }
     return index;
 }
 
@@ -32,7 +35,7 @@ export function resetStyled() {
     index = null;
 }
 
-export const styledUrl = (e: StyledEntry) => dataUrl(e.file);
+export const styledUrl = (e: StyledEntry) => e.plan ?? dataUrl(e.file);
 
 /** Границы картинки на карте: тайл (x, y) зума z занимает пиксели [x·ts, (x+1)·ts] проекции. */
 export function styledBounds(display: MapDisplay, e: StyledEntry): L.LatLngBounds {
