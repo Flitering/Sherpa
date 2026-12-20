@@ -4,8 +4,7 @@
     background-size: 32px 32px;
 }
 .indoor-map .styled {
-    filter: grayscale(1) sepia(.46) hue-rotate(132deg) saturate(1.32) contrast(1.38) brightness(1.34)
-            drop-shadow(0 0 1.2px #a7d7cd) drop-shadow(0 5px 8px #0008);
+    filter: drop-shadow(0 3px 5px #0008);
 }
 .indoor-map .map-label span {
     padding: 3px 6px;
@@ -65,7 +64,7 @@
     cursor: pointer;
 }
 .deck select { width: 205px; }
-.deck select.detail-mode { width: 93px; color: #9bdecd; }
+.deck select.detail-mode { width: 116px; color: #9bdecd; }
 .indoor-tiles { pointer-events: none; }
 .indoor-tiles img { filter: contrast(1.08) brightness(1.1); }
 .indoor-map .leaflet-overlay-pane > svg { z-index: 3; }

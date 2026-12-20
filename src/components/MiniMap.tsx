@@ -80,7 +80,7 @@ function loadBase(mapKey: string, display: MapDisplay, tilePath?: string): Promi
             }
         }
         if (!display.svgPath && tilePath) {
-            // перекрашенная схема растровой карты: кладём её в те же пиксели
+            // план текущего этажа в той же проекции, что и на основной карте
             try {
                 const e = (await loadStyled())[tilePath];
                 if (e) {

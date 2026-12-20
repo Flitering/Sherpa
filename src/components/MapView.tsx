@@ -87,7 +87,7 @@ function MapView(props: Props) {
     const [level, setLevel] = useState(-1);
     const [svgReady, setSvgReady] = useState(0);
     const [zoom, setZoom] = useState(0);
-    const [detailMode, setDetailMode] = useState<"auto" | "plan" | "hd">("auto");
+    const [detailMode, setDetailMode] = useState<"auto" | "plan" | "hd">("plan");
     const [tileError, setTileError] = useState(false);
     const hasBoth = !!display.svgPath && !!display.tilePath;
     const [style, setStyle] = useState<"svg" | "tile">("svg");
@@ -120,7 +120,7 @@ function MapView(props: Props) {
         });
         lmap.current = m;
         setLevel(-1);
-        setDetailMode("auto");
+        setDetailMode("plan");
 
         let cancelled = false;
         if (useTile && display.tilePath) {
@@ -135,7 +135,7 @@ function MapView(props: Props) {
             };
             if (display.svgPath) addTiles(); // «спутник» у карт со схемой
             else
-                // у карт без SVG — своя перекрашенная схема, если она готова, иначе тайлы как есть
+                // У поэтажных планов Sherpa и тайлов HD одна координатная сетка.
                 loadStyled().then((idx) => {
                     if (cancelled) return;
                     const e = idx[display.tilePath!];
@@ -703,9 +703,9 @@ function MapView(props: Props) {
                 <div className="deck">
                     <select aria-label="Детализация карты" className="detail-mode" value={detailMode}
                         onChange={e => setDetailMode(e.target.value as typeof detailMode)}
-                        title="Авто: при приближении загружается детальная карта с Tarkov.dev. Схема доступна без сети.">
+                        title="SVG Sherpa доступна без сети. В режиме «Авто» при приближении загружаются тайлы Tarkov.dev.">
                         <option value="auto">Авто{showHD ? " · HD" : ""}</option>
-                        <option value="plan">Схема</option>
+                        <option value="plan">SVG Sherpa</option>
                         <option value="hd">HD</option>
                     </select>
                 </div>
@@ -730,7 +730,7 @@ function MapView(props: Props) {
                 </div>
             )}
             <div className="map-credit">
-                Карта: {display.author ? <a href={display.authorLink} target="_blank" rel="noreferrer">{display.author}</a> : "tarkov.dev"} · данные tarkov.dev
+                {inside && !showHD ? "SVG Sherpa · основа " : "Карта "}{display.author ? <a href={display.authorLink} target="_blank" rel="noreferrer">{display.author}</a> : "tarkov.dev"} · данные tarkov.dev
             </div>
         </div>
     );

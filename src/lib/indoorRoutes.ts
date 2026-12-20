@@ -17,7 +17,7 @@ export async function indoorGrid(map: GameMap, e: StyledEntry): Promise<NavGrid>
     const h = Math.ceil(e.ny * e.ts / (2 ** e.z * sy * cellMeters));
     if (w <= 0 || h <= 0 || !Number.isFinite(w * h) || w * h > 1000000) throw Error("Некорректный размер этажа");
     const img = new Image();
-    img.src = styledUrl(e);
+    img.src = e.mask ?? styledUrl(e);
     await img.decode();
     const canvas = document.createElement("canvas");
     canvas.width = w;
