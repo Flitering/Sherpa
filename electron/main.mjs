@@ -357,6 +357,14 @@ function createMain() {
         icon: ICON,
         webPreferences: { preload, contextIsolation: true, sandbox: true },
     });
+    if (process.platform === "win32") {
+        mainWin.setAppDetails({
+            appId: "app.sherpa.tarkov",
+            appIconPath: app.isPackaged ? process.execPath : ICON,
+            relaunchCommand: app.isPackaged ? `"${process.execPath}"` : `"${process.execPath}" "${app.getAppPath()}"`,
+            relaunchDisplayName: "Sherpa",
+        });
+    }
     if (b.maximized) mainWin.maximize();
     mainWin.once("ready-to-show", () => mainWin.show());
     mainWin.loadURL(pageUrl("index.html"));

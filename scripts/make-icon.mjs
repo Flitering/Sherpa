@@ -7,17 +7,23 @@ import { fileURLToPath } from "node:url";
 
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "electron", "assets");
 
-// гора с флагом на вершине: «проводник» в цветах интерфейса
-const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26271f"/><stop offset="1" stop-color="#0d0e0b"/></linearGradient></defs>
-  <rect x="10" y="10" width="236" height="236" rx="46" fill="url(#bg)" stroke="#b8aa7f" stroke-width="12"/>
-  <polygon points="34,204 114,78 150,134 172,106 222,204" fill="#d9d4bf"/>
-  <polygon points="114,78 136,113 122,106 112,118 99,102" fill="#e3c96b"/>
-  <polygon points="172,106 186,128 176,124 167,132 160,124" fill="#e3c96b"/>
-  <rect x="110" y="40" width="8" height="42" fill="#d9d4bf"/>
-  <polygon points="118,40 156,50 118,62" fill="#c4553f"/>
+// Компас с силуэтом вершины и отметкой маршрута.
+const SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#213d40"/><stop offset="1" stop-color="#0a151e"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2=".45" y2="1">
+      <stop stop-color="#fff1ac"/><stop offset="1" stop-color="#ffac43"/>
+    </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="246" height="246" rx="58" fill="url(#bg)" stroke="#557677" stroke-width="5"/>
+  <path d="M85 51 A88 88 0 0 0 41 152 M171 51 A88 88 0 0 1 215 152 M72 196 A88 88 0 0 0 184 196" fill="none" stroke="#70c9bd" stroke-width="10" stroke-linecap="round"/>
+  <path d="M128 25 211 191 128 150 45 191Z" fill="url(#gold)" stroke="#101f26" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M128 32 128 146 204 184Z" fill="#ed862b"/>
+  <path d="M128 32 88 113 117 99 138 117 151 96 170 117Z" fill="#fff8d8"/>
+  <circle cx="128" cy="187" r="14" fill="#fff5d4"/>
 </svg>`;
-
 const SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256];
 
 app.whenReady().then(async () => {
