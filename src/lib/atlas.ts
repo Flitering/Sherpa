@@ -14,8 +14,9 @@ export function readAtlas(source: string) {
         if (group.localName !== "g") continue;
         const key = group.getAttribute("data-tiles");
         const box = group.getAttribute("data-box");
+        const focus = group.getAttribute("data-focus")?.split(" ").map(Number);
         const grid = group.getAttribute("data-grid")?.split(" ").map(Number);
-        if (!key || !box || !grid || !style) throw Error("Повреждена схема этажа");
+        if (!key || !box || grid?.length !== 6 || !style || focus?.length !== 4 || ![...focus, ...grid].every(Number.isFinite)) throw Error("Повреждена схема этажа");
         const [x0, y0, nx, ny, ts, z] = grid;
         const svg = root.cloneNode(false) as SVGSVGElement;
         svg.setAttribute("viewBox", box);
@@ -28,13 +29,18 @@ export function readAtlas(source: string) {
         // Оставляем только фактическую площадь пола и штраф за крупное оборудование.
         // Декоративная кайма и маркировка не должны создавать мосты через стены.
         const equipment = group.querySelector(".equipment");
+        const clipped = equipment?.parentElement?.cloneNode(false);
+        if (equipment) clipped?.appendChild(equipment);
         group.replaceChildren(group.querySelector("defs")!, group.querySelector(".floor")!);
-        if (equipment) group.append(equipment);
+        if (clipped) group.append(clipped);
         svg.querySelector("style")!.textContent = `
             .floor { fill:white; fill-rule:evenodd }
             .equipment { fill:#303030; fill-rule:evenodd }
         `;
-        floors[key] = { file: group.id, x0, y0, nx, ny, ts, z, plan, mask: encode() };
+        floors[key] = {
+            file: group.id, x0, y0, nx, ny, ts, z, plan, mask: encode(),
+            focus: [focus[0], focus[1], focus[2], focus[3]],
+        };
     }
     return floors;
 }

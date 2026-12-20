@@ -79,7 +79,7 @@ export interface HudModel {
     /** Короткое сообщение о перестроении маршрута — видно в виджете, пока не исчезнет. */
     note?: string;
     points: HudPoint[];
-    extract?: { x: number; z: number; name: string };
+    extract?: { x: number; y: number; z: number; name: string };
     screenshotKey: string;
     /** Позицию рисует симулятор движения (отладка) — в виджете это надо видеть. */
     sim?: boolean;
@@ -212,7 +212,7 @@ export function computeHud(inp: HudInput): HudModel {
             const alts = s.stop.points.filter((p) => p.position !== s.point).map((p) => ({ ...p.position, label, alt: true }));
             return [...alts, { ...s.point, label, target: s === target }];
         }),
-        extract: extract ? { x: extract.position.x, z: extract.position.z, name: extract.name } : undefined,
+        extract: extract ? { ...extract.position, name: extract.name } : undefined,
         screenshotKey: inp.screenshotKey,
         sim: inp.sim,
     };

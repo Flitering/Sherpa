@@ -14,7 +14,7 @@ interface Props {
     fix?: { x: number; y: number; z: number; heading?: number };
     points: HudPoint[];
     guide?: [number, number][];
-    extract?: { x: number; z: number; name: string };
+    extract?: { x: number; y: number; z: number; name: string };
     /** Радиус обзора, м. */
     radius: number;
     /** Прозрачность подложки карты 0..1. */
@@ -191,7 +191,7 @@ export default function MiniMap({ display, mapKey, color, fix, points, guide, ex
             ctx.setLineDash([]);
         }
         // выход
-        if (extract) {
+        if (extract && floorPath(display, extract) === tilePath) {
             const [ex, ey] = base.toPx(extract);
             ctx.save();
             ctx.translate(ex, ey);
@@ -208,9 +208,9 @@ export default function MiniMap({ display, mapKey, color, fix, points, guide, ex
         }
         // точки маршрута
         for (const p of points) {
+            if (floorPath(display, p) !== tilePath) continue;
             const [px, py] = base.toPx(p);
             ctx.save();
-            if (floorPath(display, p) !== tilePath) ctx.globalAlpha = 0.35;
             ctx.translate(px, py);
             ctx.rotate(-rot);
             const r = (p.target ? 9 : p.alt ? 4 : 6) * lw;

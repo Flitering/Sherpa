@@ -32,6 +32,11 @@ STYLE = """<style>
 
 def contours(mask, origin, scale, minimum, tolerance, rectangular=False):
     """Vector rings, including courtyards and narrow gaps. Ignore sub-grid debris."""
+    # Contours follow pixel centres. Subdivide before tracing to reduce the
+    # half-pixel bias at both sides of a narrow doorway, without joining regions.
+    if not rectangular:
+        mask = cv.resize(mask, None, fx=2, fy=2, interpolation=cv.INTER_NEAREST)
+        scale = scale / 2
     result = []
     for curve in cv.findContours(mask, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE)[0]:
         area = cv.contourArea(curve) * scale[0] * scale[1]
@@ -48,7 +53,9 @@ def contours(mask, origin, scale, minimum, tolerance, rectangular=False):
                 continue
             if area > w * h * .65:
                 points = cv.boxPoints(rect)
-        points = np.rint(points).astype(int)
+        points = np.rint(points * (1 if rectangular else 10)).astype(int)
+        if not rectangular:
+            points = [[format(v / 10, ".1f").removesuffix(".0") for v in point] for point in points]
         x, y = points[0]
         d = f"M{x} {y}"
         for a, b in points[1:]:
@@ -147,7 +154,7 @@ def landmarks(key, layer):
         if n in (6, 7):
             for x in (-90, 90):
                 yield stair(x, -254, 10, 24)
-        if 5 <= n <= 12:
+        if 5 <= n < 12:
             yield stair(-13, 406, 15, 48, 90)
         return
     if key != "Lab":
@@ -184,11 +191,18 @@ def floor(key, url, info, default, scale, offset):
     frame = " ".join(f"{v:.5f}" for v in [*origin, *size])
     grid = " ".join(str(info[k]) for k in ("x0", "y0", "nx", "ny", "ts", "z"))
     visible = '' if default else ' display="none"'
-    yield f'  <g id="{name}" data-tiles="{url}" data-grid="{grid}" data-box="{frame}"{visible}>'
     solid = (image[:, :, 3] > 127).astype(np.uint8)
+    # Focus the initial view on substantial parts of the floor, ignoring
+    # distant railing fragments. All geometry remains available by zooming out.
+    stats = cv.connectedComponentsWithStats(solid)[2][1:]
+    large = stats[stats[:, 4] >= stats[:, 4].max() * (.05 if layer.startswith("12_") else .015)]
+    start = large[:, :2].min(axis=0)
+    end = (large[:, :2] + large[:, 2:4]).max(axis=0)
+    focus = " ".join(f"{v:.2f}" for v in [*(origin + start * pixel), *((end - start) * pixel)])
+    yield f'  <g id="{name}" data-tiles="{url}" data-grid="{grid}" data-box="{frame}" data-focus="{focus}"{visible}>'
     green = image[:, :, 1]
     # Remove isolated specks; do not dilate the floor across wall gaps.
-    rings = contours(solid, origin, pixel, 15, .85)
+    rings = contours(solid, origin, pixel, 8, .36)
     extra = {"Lab": "", "Icebreaker": " deck", "Labyrinth": " maze"}[key]
     yield f'    <defs><path id="plan-{layer}" fill-rule="evenodd" d="{rings}"/>'
     yield f'      <clipPath id="inside-{layer}"><use href="#plan-{layer}" clip-rule="evenodd"/></clipPath></defs>'
@@ -222,6 +236,10 @@ def floor(key, url, info, default, scale, offset):
     for mark in landmarks(key, layer):
         yield "      " + mark
     yield '    </g>'
+    # On the officers' deck the flight is visible through a stair opening.
+    # Its symbol lies over the void and must not extend the walkable polygon.
+    if key == "Icebreaker" and layer.startswith("12_"):
+        yield "    " + stair(-13, 406, 15, 48, 90)
     yield '  </g>'
 
 

@@ -7,6 +7,7 @@ import { dataUrl } from "./desktop";
 export interface StyledEntry {
     file: string;
     plan?: string;
+    focus?: [number, number, number, number];
     mask?: string;
     z: number;
     x0: number;

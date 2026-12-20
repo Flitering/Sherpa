@@ -35,6 +35,8 @@
 .indoor-panel {
     position: absolute;
     left: 14px;
+    max-width: calc(100% - 28px);
+    flex-wrap: wrap;
     bottom: 28px;
     z-index: 610;
     display: flex;
@@ -53,7 +55,7 @@
     text-transform: uppercase;
     letter-spacing: .12em;
 }
-.deck { display: flex; gap: 3px; }
+.deck { display: flex; max-width: 100%; gap: 3px; }
 .deck button, .deck select {
     padding: 5px 10px;
     font-size: 13px;
@@ -63,7 +65,7 @@
     border-radius: 3px;
     cursor: pointer;
 }
-.deck select { width: 205px; }
+.deck select { width: 205px; min-width: 0; }
 .deck select.detail-mode { width: 116px; color: #9bdecd; }
 .indoor-tiles { pointer-events: none; }
 .indoor-tiles img { filter: contrast(1.08) brightness(1.1); }

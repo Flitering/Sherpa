@@ -97,6 +97,16 @@ function MapView(props: Props) {
     const decks = useMemo(() => levels.map((l, i) => ({
         id: l.tilePath === display.tilePath ? -1 : i, name: LEVEL_RU[l.name] ?? l.name, y: l.extents?.[0]?.height[0] ?? 0,
     })).sort((a, b) => a.y - b.y), [levels, display]);
+    const taskFloors = new Set<number>();
+    if (display.key === "icebreaker") {
+        for (const raid of props.plan.raids) {
+            for (const step of raid.steps) {
+                if (!props.doneStops.has(step.stop.id)) {
+                    for (const point of step.stop.points) taskFloors.add(floorIndex(display, point.position));
+                }
+            }
+        }
+    }
     const deck = decks.findIndex(d => d.id === level);
     const floorUrl = levels[level]?.tilePath ?? display.tilePath;
     const showHD = inside && (detailMode === "hd" || (detailMode === "auto" && zoom >= 4));
@@ -104,6 +114,20 @@ function MapView(props: Props) {
         if (level >= 0) return levels[level]?.extents;
         return display.heightRange ? [{ height: display.heightRange }] : undefined;
     }, [level, display, levels]);
+
+    // Масштаб меняем только при ручном выборе палубы. Слежение сохраняет зум игрока.
+    function selectDeck(id: number) {
+        setLevel(id);
+        const url = levels[id]?.tilePath ?? display.tilePath;
+        const box = url && base.current.styledIdx?.[url]?.focus;
+        if (!box || props.follow || display.coordinateRotation !== 180) return;
+        // На Ледоколе единица SVG равна 0,1 м, ось x направлена влево.
+        const [x, z, width, height] = box;
+        const bounds = toBounds([[-x / 10, z / 10], [-(x + width) / 10, (z + height) / 10]]);
+        lmap.current?.fitBounds(bounds, {
+            animate: false, maxZoom: 5, paddingTopLeft: [30, 56], paddingBottomRight: [30, 88],
+        });
+    }
 
     // ---- создание карты ----
     useEffect(() => {
@@ -395,7 +419,7 @@ function MapView(props: Props) {
         g.clearLayers();
         if (!props.showExtracts) return;
         for (const e of gameMap.extracts) {
-            if (e.faction === "scav") continue;
+            if (e.faction === "scav" || (inside && lvl(e.position))) continue;
             const chosen = chosenExtract === e.name;
             const off = props.availableExtracts && !props.availableExtracts.has(e.name);
             const cond = e.paid ? " · платный" : e.needsSwitch ? " · нужен рубильник" : "";
@@ -480,6 +504,7 @@ function MapView(props: Props) {
                 const total = st.stop.points.length;
                 st.stop.points.forEach((pt, pi) => {
                     const off = lvl(pt.position, pt.top, pt.bottom);
+                    if (inside && off && !props.straight) return;
                     if (pt.outline) {
                         L.polygon(pt.outline.map(([x, z]) => toLatLng({ x, z })), { color, weight: 1.5, fillOpacity: 0.15, className: "zone" + off + dim, interactive: false }).addTo(g);
                     }
@@ -522,13 +547,14 @@ function MapView(props: Props) {
                 if (raid.extract) line.push(toLatLng(raid.extract.position));
                 if (line.length > 1) L.polyline(line, { color, className: "route-line" + dim + faint, interactive: false }).addTo(g);
             }
-            if (raid.spawn && !dim) {
+            if (raid.spawn && !dim && (!inside || !lvl(raid.spawn))) {
                 L.marker(toLatLng(raid.spawn), { icon: L.divIcon({ className: "spawn-pin", html: "S", iconSize: [18, 18] }) })
                     .bindTooltip(raid.startHere ? "Старт маршрута — твоя позиция (по скриншоту)" : raid.spawnKnown ? "Точка спавна (по скриншоту)" : "Вероятный спавн (ближайший к первой точке)")
                     .addTo(g);
             }
             raid.steps.forEach((s, i) => {
                 const pt = s.stop.points.find((p) => p.position === s.point);
+                if (inside && !props.straight && lvl(s.point, pt?.top, pt?.bottom)) return;
                 const done = props.doneStops.has(s.stop.id);
                 const target = props.targetStop === s.stop.id;
                 const shared = s.stop.players.length > 1;
@@ -545,7 +571,7 @@ function MapView(props: Props) {
                 const destination = floorIndex(display, s.point);
                 const floorName = destination === -1 && display.key === "the-lab" ? "1 этаж" : decks.find(d => d.id === destination)?.name;
                 const where = (inside && floorName ? `<br><b>${escapeHtml(floorName)}</b>` : "") +
-                    (places > 1 ? `<br><span class="muted">Одно из ${places} возможных мест (связаны пунктиром) — ближайшее по маршруту</span>` : "") +
+                    (places > 1 ? `<br><span class="muted">Одно из ${places} возможных мест, ближайшее по маршруту</span>` : "") +
                     (pt?.approx ? `<br><span class="muted">место по карте вики, примерно ±10 м</span>` : "");
                 m.bindTooltip(`<b>${escapeHtml(s.stop.task.name)}</b><br>${escapeHtml(s.stop.objective.text)}${where}`, { direction: "top", offset: [0, -12] });
                 m.on("click", () => onSelectRef.current(s.stop.id, ri));
@@ -691,11 +717,11 @@ function MapView(props: Props) {
             {inside && <div className="indoor-panel">
                 <div className="indoor-title">{gameMap.name}</div>
                 {display.key === "icebreaker" ? <div className="deck">
-                    <button title="Палубой ниже" disabled={deck <= 0} onClick={() => setLevel(decks[deck - 1].id)}>↓</button>
-                    <select aria-label="Палуба" value={level} onChange={e => setLevel(Number(e.target.value))}>
-                        {decks.map((d, i) => <option key={d.id} value={d.id}>{String(i).padStart(2, "0")} · {d.name}</option>)}
+                    <button title="Палубой ниже" disabled={deck <= 0} onClick={() => selectDeck(decks[deck - 1].id)}>↓</button>
+                    <select aria-label="Палуба" value={level} onChange={e => selectDeck(Number(e.target.value))}>
+                        {decks.map((d, i) => <option key={d.id} value={d.id}>{String(i).padStart(2, "0")} · {d.name}{taskFloors.has(d.id) ? " · цель" : ""}</option>)}
                     </select>
-                    <button title="Палубой выше" disabled={deck < 0 || deck >= decks.length - 1} onClick={() => setLevel(decks[deck + 1].id)}>↑</button>
+                    <button title="Палубой выше" disabled={deck < 0 || deck >= decks.length - 1} onClick={() => selectDeck(decks[deck + 1].id)}>↑</button>
                 </div> : levels.length ? <div className="deck">
                     {[...decks, { id: -1, name: "1 этаж", y: 0 }].sort((a, b) => a.y - b.y).map(d =>
                         <button key={d.id} aria-pressed={level === d.id} onClick={() => setLevel(d.id)}>{d.name}</button>)}
