@@ -11,6 +11,10 @@ for (const [name, levels, scale, x, y] of [
     test(name + " • слои, локальные ссылки и привязка к тайлам", () => {
         const svg = readFileSync(new URL("../src/maps/" + name + ".svg", import.meta.url), "utf8");
         assert.doesNotMatch(svg, /<(?:image|script|foreignObject)\b|data:image|href="(?!#)/i);
+        assert.match(svg, /\.floor \{ fill:#70777f/);
+        assert.match(svg, /\.stairs \{ fill:#FFD700/);
+        assert.match(svg, /\.equipment \{ display:none/);
+        assert.doesNotMatch(svg, /class="(?:art|steel|lab-zone|marking)"/);
         const ids = [...svg.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
         assert.equal(ids.length, new Set(ids).size);
         for (const [, ref] of svg.matchAll(/(?:href="|url\()#([^")]+)/g)) assert.ok(ids.includes(ref), ref);
@@ -19,6 +23,7 @@ for (const [name, levels, scale, x, y] of [
         assert.equal(groups.filter(g => !g.split(">")[0].includes('display="none"')).length, 1);
         const keys = new Set();
         for (const group of groups) {
+            if (name === "Icebreaker") assert.match(group, /class="hull"/);
             const get = key => group.match(new RegExp('data-' + key + '="([^"]+)"'))[1];
             keys.add(get("tiles"));
             assert.match(group, /class="floor\b/);

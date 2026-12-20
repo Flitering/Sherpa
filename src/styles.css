@@ -275,7 +275,6 @@ button.danger:hover:not(:disabled) { background: #3a1712; }
 .radar-bg { fill: #0f1a10cc; stroke: var(--line2); }
 .radar-ring { stroke: #ffffff18; fill: none; }
 .radar-me { fill: var(--fg); }
-.radar-exit { fill: var(--green); font-size: 9px; font-weight: 800; text-anchor: middle; dominant-baseline: central; }
 .radar-scale { fill: var(--dim); font-size: 8px; text-anchor: middle; }
 .hud-actions { display: flex; gap: 4px; }
 .hud-actions button { flex: 1; justify-content: center; font-size: 12px; padding: 6px 4px; }
@@ -325,9 +324,9 @@ path.alt-link.dim { stroke-opacity: 0.2; }
 @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 #e3c96b99; } 50% { box-shadow: 0 0 0 8px #e3c96b00; } }
 .dim { opacity: 0.28; }
 path.dim { stroke-opacity: 0.35; fill-opacity: 0.04; }
-.extract, .transit { color: var(--green); font-size: 15px; text-align: center; line-height: 18px; text-shadow: 0 0 3px #000, 0 0 2px #000; }
-.extract.shared { color: var(--hi); }
-.extract.chosen { background: var(--green); color: #0b0b09; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-shadow: none; border: 1px solid #000; }
+.transit { color: var(--green); font-size: 15px; text-align: center; line-height: 18px; text-shadow: 0 0 3px #000, 0 0 2px #000; }
+.extract svg { display: block; filter: drop-shadow(0 1px 2px #000b); }
+.extract.chosen { outline: 2px solid #ffd76b; border-radius: 8px; box-shadow: 0 0 0 3px #111; }
 .transit { color: var(--blue); font-weight: 800; }
 .spawn-pin { background: #0b0c0a; border: 1px solid var(--fg); color: var(--fg); font-size: 11px; font-weight: 800; text-align: center; line-height: 16px; }
 .route-line { stroke-width: 2.5; stroke-dasharray: 7 6; fill: none; opacity: 0.9; }

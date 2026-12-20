@@ -1,3 +1,4 @@
+import { exitSvg } from "../lib/exitIcon";
 import type { Section } from "../lib/passages";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
@@ -14,7 +15,7 @@ import { classifyHazards, type HazardClasses } from "../lib/hazards";
 import { MapEditor } from "./MapEditor";
 import { usePlanRevision, loadStyled, styledBounds, styledUrl, type StyledEntry } from "../lib/styledMaps";
 import { safeColor } from "../lib/store";
-import { floorIndex, indoor, labLabel, LEVEL_RU } from "../lib/indoor";
+import { floorIndex, indoor, floorLabels, labLabel, LEVEL_RU } from "../lib/indoor";
 import "./indoor.css";
 
 export interface MapFocus {
@@ -261,7 +262,7 @@ function MapView(props: Props) {
             tileSize: (display.tileSize ?? 256) / 2 ** extra, zoomOffset: extra,
             maxNativeZoom: display.maxZoom - extra, maxZoom: Math.max(7, display.maxZoom),
             minNativeZoom: display.minZoom - extra, keepBuffer: 1, updateWhenIdle: true,
-            bounds: styledBounds(display, base.current.styledIdx[floorUrl]), noWrap: true,
+            bounds: styledBounds(display, base.current.styledIdx[floorUrl], true), noWrap: true,
         });
         // За пределами корпуса остаются пустые тайлы с ответом 404.
         // На их месте всегда видна локальная схема.
@@ -315,7 +316,8 @@ function MapView(props: Props) {
     };
 
     // подписи районов: зависят только от «ступени» зума
-    const sizes = useMemo(() => [...new Set(display.labels.map((l) => l.size))].sort((a, b) => b - a), [display]);
+    const labels = useMemo(() => floorLabels(display, floorUrl), [display, floorUrl]);
+    const sizes = useMemo(() => [...new Set(labels.map((l) => l.size))].sort((a, b) => b - a), [labels]);
     const labelMin = sizes[Math.min(Math.max(0, Math.floor(zoom - display.minZoom - 0.5)), sizes.length - 1)] ?? 0;
     useEffect(() => {
         const g = layers.current.labels;
@@ -323,7 +325,7 @@ function MapView(props: Props) {
         g.clearLayers();
         if (!props.showLabels) return;
         // крупные подписи первыми: при наложении остаются они
-        for (const l of [...display.labels].sort((a, b) => b.size - a.size)) {
+        for (const l of [...labels].sort((a, b) => b.size - a.size)) {
             if (l.size < labelMin) continue;
             if (inside && display.key === "the-lab" && !labLabel(l, levels[level]?.name)) continue;
             L.marker(toLatLng(l), {
@@ -336,21 +338,35 @@ function MapView(props: Props) {
                 keyboard: false,
             }).addTo(g);
         }
-        requestAnimationFrame(declutterLabels);
-    }, [props.showLabels, labelMin, display, mapGen, inside, levels, level]);
+    }, [props.showLabels, labels, labelMin, display, mapGen, inside, levels, level]);
+
+    useEffect(() => {
+        if (!props.showLabels) return;
+        const frame = requestAnimationFrame(declutterLabels);
+        return () => cancelAnimationFrame(frame);
+    }, [props.showLabels, labels, labelMin, mapGen, inside, level, props.plan, props.selectedRaid,
+        props.showExtracts, props.availableExtracts, props.section, props.straight, zoom]);
 
     /** Прячет подписи, которые налезают на уже показанные (порядок — по важности). */
     function declutterLabels() {
         const g = layers.current.labels;
         if (!g) return;
         const kept: DOMRect[] = [];
+        const exits = new Set<string>();
+        if (inside) {
+            const pins = ".stop, .stop-alt, .extract, .indoor-exit, .detail-ev, .spawn-pin";
+            el.current?.querySelectorAll(pins).forEach(pin => {
+                kept.push(pin.getBoundingClientRect());
+                if (pin.matches(".indoor-exit")) exits.add(pin.textContent ?? "");
+            });
+        }
         g.eachLayer((mk) => {
             const span = (mk as L.Marker).getElement()?.firstElementChild as HTMLElement | null;
             if (!span) return;
             span.style.visibility = "";
             const r = span.getBoundingClientRect();
             const hit = kept.some((k) => r.left < k.right + 4 && r.right > k.left - 4 && r.top < k.bottom + 2 && r.bottom > k.top - 2);
-            if (hit) span.style.visibility = "hidden";
+            if (hit || exits.has(span.textContent ?? "")) span.style.visibility = "hidden";
             else kept.push(r);
         });
     }
@@ -429,9 +445,9 @@ function MapView(props: Props) {
             const cond = e.paid ? " · платный" : e.needsSwitch ? " · нужен рубильник" : "";
             const marker = L.marker(toLatLng(e.position), {
                 icon: L.divIcon({
-                    className: "extract" + (e.faction === "shared" ? " shared" : "") + (chosen ? " chosen" : "") + (off ? " unavailable" : "") + lvl(e.position),
-                    html: chosen ? "EXIT" : "▲",
-                    iconSize: chosen ? [40, 18] : [18, 18],
+                    className: "extract" + (chosen ? " chosen" : "") + (off ? " unavailable" : "") + lvl(e.position),
+                    html: exitSvg,
+                    iconSize: chosen ? [28, 28] : [24, 24],
                 }),
                 keyboard: false,
                 zIndexOffset: chosen ? 900 : 0,
@@ -440,7 +456,7 @@ function MapView(props: Props) {
                 .addTo(g);
             if (inside && !off && !lvl(e.position) && (!props.plan.raids.length || chosen || zoom >= 4)) {
                 marker.unbindTooltip().bindTooltip(escapeHtml(e.name + cond), {
-                    permanent: true, direction: "auto", offset: [10, 0], className: "indoor-exit",
+                    permanent: true, direction: "auto", offset: [14, 0], className: "indoor-exit",
                 });
             }
         }

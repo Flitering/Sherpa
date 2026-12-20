@@ -1,3 +1,4 @@
+import { exitFrame, exitGlyph, exitInk, exitBackground } from "../lib/exitIcon";
 import { useEffect, useState } from "react";
 import type { GameMap, MapPoint, Vec3 } from "../types";
 import type { Raid, RaidStep } from "../lib/raids";
@@ -233,7 +234,11 @@ function Radar({ map, fix, steps, target, extract, color }: { map: GameMap; fix?
             <line y1={-R} y2={R} className="radar-ring" />
             {extract && (() => {
                 const p = place(extract.position);
-                return <text x={p.x} y={p.y} className="radar-exit">EXIT</text>;
+                return <g transform={`translate(${p.x * .96} ${p.y * .96}) scale(.72)`} stroke={exitInk}>
+                    <title>Выход</title>
+                    <path d={exitFrame} fill={exitBackground} strokeWidth={1.3} />
+                    <path d={exitGlyph} fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                </g>;
             })()}
             {steps.map((s) => {
                 const p = place(s.point);

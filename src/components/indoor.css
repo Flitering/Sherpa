@@ -15,17 +15,10 @@
     font-size: 11px;
     text-shadow: none;
 }
-.indoor-map .extract:not(.off-level):not(.chosen) {
-    color: #8df0bc;
-    background: #102822;
-    border-radius: 50%;
-    box-shadow: 0 0 0 1px #89dcad;
-    font-size: 12px;
-}
 .indoor-map .indoor-exit {
-    color: #b1f6ce;
-    background: #0a221df5;
-    border: 1px solid #61977e;
+    color: #b4ed93;
+    background: #102019f5;
+    border: 1px solid #86a957;
     padding: 3px 7px;
     font-weight: 700;
     font-size: 12px;
