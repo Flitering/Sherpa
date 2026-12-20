@@ -1,3 +1,4 @@
+import { paintEdits, readEdits } from "./mapEdits";
 import L from "leaflet";
 import type { GameMap, Vec3 } from "../types";
 import { makeCRS } from "./crs";
@@ -22,7 +23,7 @@ export async function indoorGrid(map: GameMap, e: StyledEntry): Promise<NavGrid>
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;
-    const ctx = canvas.getContext("2d")!;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(img, 0, 0, w, h);
     const pixels = ctx.getImageData(0, 0, w, h).data;
@@ -46,6 +47,7 @@ export async function indoorGrid(map: GameMap, e: StyledEntry): Promise<NavGrid>
             if (col >= 0 && col < w && row >= 0 && row < h) cost[Math.floor(row) * w + Math.floor(col)] = 0;
         }
     }
+    if (e.box) paintEdits(ctx, cost, e.box, readEdits(e.file, e.box));
     paintHazards(cost, w, h, map, xy, await classifyHazards(map, null));
     return {
         mapKey: map.key, w, h, cellMeters, cost,

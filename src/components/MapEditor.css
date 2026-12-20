@@ -1,0 +1,38 @@
+.map-editor {
+    padding: 0; width: 96vw; height: 92vh; max-width: none; max-height: none;
+    margin: auto; background: #122126; color: #e1ecea; border: 1px solid #42595e;
+    border-radius: 10px; font-size: 14px; -webkit-app-region: no-drag;
+}
+.map-editor[open] { display: flex; flex-direction: column; }
+.map-editor::backdrop { background: #040909da; }
+.map-editor small { display: block; font-weight: 700; letter-spacing: .13em; font-size: 10px; color: #91b4b2; margin: 6px 0; }
+.map-editor strong { font-size: 18px; }
+.map-editor button {
+    display: flex; align-items: center; gap: 10px; border-radius: 5px; border: 1px solid #31464b;
+    color: #dbe8e6; font-size: 14px; padding: 8px 12px; background: #1b3036; cursor: pointer;
+}
+.map-editor button:hover:enabled { background: #30474c; }
+.map-editor button:disabled { opacity: .45; cursor: default; }
+.map-editor button.me-primary, .map-editor button.me-primary:hover { background: #e6be80; color: #172325; font-weight: bold; }
+.me-head, .me-status, .me-alert { display: flex; align-items: center; gap: 8px; padding: 10px 18px; }
+.me-head > div, .me-status span { margin-right: auto; }
+.me-status { font-size: 12px; color: #a1b8bc; }
+.me-status span { color: #f0cb89; }
+.me-body { display: flex; flex: 1; min-height: 0; border-block: 1px solid #31464b; }
+.map-editor aside, .me-files { display: flex; flex-direction: column; gap: 4px; }
+.map-editor aside { background: #122126; width: 196px; padding: 12px; overflow: auto; }
+.map-editor aside button { background: transparent; border-color: transparent; }
+.map-editor aside button[aria-pressed=true] { background: #1d4141; border-color: #38726b; color: #98f3d9; }
+.map-editor aside p, .map-editor label { margin: 6px; font-size: 13px; line-height: 1.45; color: #b5cccf; }
+.map-editor input { accent-color: #8cdcc7; }
+.map-editor input[type=range] { display: block; width: 100%; }
+.me-files { margin-top: auto; padding-top: 8px; border-top: 1px solid #31464b; }
+.me-files button { font-size: 13px; padding: 5px 8px; }
+.me-stage { flex: 1; position: relative; background: #0b1418; min-width: 0; }
+.me-stage > svg { width: 100%; height: 100%; touch-action: none; user-select: none; }
+.me-zoom { display: flex; gap: 3px; position: absolute; bottom: 14px; right: 14px; }
+.me-alert { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: max-content; background: #15262c; border: 1px solid #e6be80; border-radius: 6px; }
+@media(max-height: 760px) {
+    .map-editor aside button { padding-block: 4px; }
+    .map-editor aside, .me-files { gap: 1px; }
+}

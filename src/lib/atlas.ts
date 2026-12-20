@@ -42,7 +42,7 @@ export function readAtlas(source: string) {
             .equipment { fill:#303030; fill-rule:evenodd }
         `;
         floors[key] = {
-            file: group.id, x0, y0, nx, ny, ts, z, plan, mask: encode(),
+            file: group.id, box: box.split(" ").map(Number) as [number, number, number, number], x0, y0, nx, ny, ts, z, plan, mask: encode(),
             focus: [focus[0], focus[1], focus[2], focus[3]],
         };
     }

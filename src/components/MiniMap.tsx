@@ -4,7 +4,7 @@ import type { MapDisplay } from "../types";
 import { makeCRS, toBounds } from "../lib/crs";
 import { loadSvgText } from "../lib/useNavGrid";
 import { floorPath, indoor } from "../lib/indoor";
-import { loadStyled, styledBounds, styledUrl } from "../lib/styledMaps";
+import { loadStyled, styledBounds, styledUrl, usePlanRevision } from "../lib/styledMaps";
 import type { HudPoint } from "../lib/hudModel";
 
 interface Props {
@@ -27,6 +27,7 @@ interface Base {
     pxPerM: number;
 }
 
+let cachedRevision = 0;
 const baseCache = new Map<string, Promise<Base>>();
 
 /** Подложка карты одной картинкой ~2 px/м и перевод игровых координат в её пиксели. */
@@ -115,15 +116,20 @@ export default function MiniMap({ display, mapKey, color, fix, points, guide, ex
     const [size, setSize] = useState({ w: 200, h: 200 });
 
     const anchor = fix ?? points.find(p => p.target) ?? points.find(p => !p.alt) ?? points[0];
+    const revision = usePlanRevision();
     const tilePath = anchor ? floorPath(display, anchor) : display.tilePath;
     useEffect(() => {
         let cancelled = false;
         setBase(null);
+        if (revision !== cachedRevision) {
+            baseCache.clear();
+            cachedRevision = revision;
+        }
         loadBase(mapKey + (tilePath ?? ""), display, tilePath).then((b) => !cancelled && setBase(b));
         return () => {
             cancelled = true;
         };
-    }, [mapKey, display, tilePath]);
+    }, [mapKey, display, tilePath, revision]);
 
     useEffect(() => {
         const el = ref.current?.parentElement;
