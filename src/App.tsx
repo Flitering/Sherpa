@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Bundle, GameMode, Player, Task, TaskStatus, Vec3 } from "./types";
 import { usePersistentState } from "./lib/store";
-import { activeStops, loadout, objectivePoints, taskOnMap } from "./lib/quests";
+import { activeStops, isPicked, loadout, objectivePoints, taskOnMap, type QuestPick } from "./lib/quests";
 import { readExtractsFromShot } from "./lib/extractOcr";
-import { DEFAULT_RAID_SETTINGS, planRaids, planWithSpawn, type Raid, type RaidPlan, type RaidSettings, type RaidStep } from "./lib/raids";
+import { DEFAULT_RAID_SETTINGS, approachJump, dropSpot, planRaids, planWithSpawn, rerouteFrom, type Raid, type RaidPlan, type RaidSettings, type RaidStep } from "./lib/raids";
+import { COOLDOWN_MS, MOVE_M, movedFrom, worthReordering } from "./lib/replan";
+import { DEFAULT_SIM, simFix, simPlace, simStart, simStep, simText, type SimCfg, type SimState } from "./lib/sim";
 import { refineRaids } from "./lib/realRoutes";
 import { loadSvgText, useNavGrid } from "./lib/useNavGrid";
 import { useSticky } from "./lib/sticky";
@@ -29,6 +31,7 @@ import RaidsTab from "./components/RaidsTab";
 import LoadoutTab from "./components/LoadoutTab";
 import PlayersTab from "./components/PlayersTab";
 import NavigatorTab, { type NavLink } from "./components/NavigatorTab";
+import SettingsTab from "./components/SettingsTab";
 import SetupWizard from "./components/SetupWizard";
 import RaidPrompt from "./components/RaidPrompt";
 import Hud, { type Session } from "./components/Hud";
@@ -39,7 +42,7 @@ import { hideTip, loadMarket, MarketContext, refreshMarket, showTip, type Market
 import { scanTaskHistory, watchLogs, type LogState } from "./lib/gamelogs";
 import { applyActiveList, applyTaskEvents, type SyncSummary } from "./lib/progressSync";
 
-type Tab = "quests" | "raids" | "loadout" | "market" | "nav" | "players";
+type Tab = "quests" | "raids" | "loadout" | "market" | "nav" | "players" | "settings";
 type Which = "shots" | "logs";
 
 /** Короткий сигнал о начале рейда. */
@@ -91,11 +94,30 @@ export default function App() {
     const [pip, setPip] = useState<Window | null>(null);
     const [showSetup, setShowSetup] = useState(() => !state.setupDone);
     const [lastShot, setLastShot] = useState<string>();
+    // ---------- симулятор движения (отладка) ----------
+    /** Настройки симулятора помнятся: проще всего снова запустить тот же прогон. */
+    const [simCfgSaved, setSimCfg] = useSticky<SimCfg>("sim.cfg", DEFAULT_SIM);
+    /** В сохранённых настройках старых версий нет новых полей — добиваем их значениями по умолчанию. */
+    const simCfg = useMemo(() => ({ ...DEFAULT_SIM, ...simCfgSaved }), [simCfgSaved]);
+    /** Идёт ли прогон сейчас (пауза оставляет позицию — можно шагать вручную). */
+    const [simOn, setSimOn] = useState(false);
+    /** Начало рейда, подставленное симулятором: без логов игры план от спавна не включился бы. */
+    const [simRaid, setSimRaid] = useSticky<number | null>("sim.raid", null);
+    /** Что рисовать на карте и что показать в настройках: траектория и показания. */
+    const [simView, setSimView] = useState<{ trail: Vec3[]; text: string }>();
+    const simRef = useRef<SimState | null>(null);
     /** Время начала рейда (по логу), для которого уже показали предложение. */
     const [promptedRaid, setPromptedRaid] = useSticky<number>("raid.prompted", 0);
     const [raidNote, setRaidNote] = useState<string>();
+    /** Короткое сообщение в виджете поверх игры (там нет кнопки его закрыть, поэтому гаснет само). */
+    const [routeNote, setRouteNote] = useState<string>();
     /** Первая позиция в текущем рейде (по скриншоту) — от неё строится маршрут. */
     const [raidSpawn, setRaidSpawn] = useSticky<{ raid: number; mapKey: string; pos: Vec3; late: boolean } | null>("raid.spawn", null);
+    /**
+     * Точка, от которой план текущего рейда перестроен: позиция игрока, если он ушёл со спавна
+     * и перестроение дало выигрыш. Пока её нет — план считается от спавна.
+     */
+    const [planAnchor, setPlanAnchor] = useSticky<{ raid: number; mapKey: string; pos: Vec3; at: number } | null>("plan.anchor", null);
     /** Выходы, прочитанные со скриншота в этом рейде. */
     const [exitsNote, setExitsNote] = useSticky<{ raid: number; mapKey: string; names: string[] } | null>("raid.exits", null);
     // плавающий виджет: позиция и компактный режим запоминаются
@@ -150,21 +172,37 @@ export default function App() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [availEx, mapKey, exitsLive?.raid, exitsLive?.names.join("|")],
     );
-    const stops = useMemo(() => (bundle && gameMap ? activeStops(bundle, state.players, mapKey, includeShoot) : []), [bundle, gameMap, state.players, mapKey, includeShoot]);
+    // карта, рейды, пути и снаряжение — только по квестам, которые игрок выбрал
+    const planBundle = useMemo(() => (bundle ? { ...bundle, tasks: bundle.tasks.filter((t) => isPicked(t, state.questPick)) } : null), [bundle, state.questPick]);
+    const stops = useMemo(() => (planBundle && gameMap ? activeStops(planBundle, state.players, mapKey, includeShoot) : []), [planBundle, gameMap, state.players, mapKey, includeShoot]);
     // рейд по логам (нужен уже здесь: план зависит от точки спавна текущего рейда)
-    const raidStartLog = logState?.raidStart;
+    const realRaidStart = logState?.raidStart;
     // поиск матча без загрузки карты (его могли отменить) считается рейдом 6 минут, загруженный рейд — 75
-    const raidActive =
-        !!raidStartLog && (!logState?.raidEnd || logState.raidEnd < raidStartLog) && Date.now() - raidStartLog < (logState?.raidConfirmed === false ? 6 : 75) * 60_000;
+    const realRaidActive =
+        !!realRaidStart && (!logState?.raidEnd || logState.raidEnd < realRaidStart) && Date.now() - realRaidStart < (logState?.raidConfirmed === false ? 6 : 75) * 60_000;
+    // симулятор: своего рейда в логах нет — начало подставляем сами, иначе план от точки спавна не проснётся.
+    // живой прогон держим живым и «рейд»: пока не нажали «Стоп», план и остаток маршрута считаются от позиции симулятора
+    const simRaidNow = !realRaidActive && simRaid && !!simRef.current ? simRaid : undefined;
+    const raidStartLog = realRaidActive ? realRaidStart : simRaidNow ?? realRaidStart;
+    const raidActive = realRaidActive || !!simRaidNow;
     const spawnHere = raidActive && raidSpawn && raidSpawn.raid === raidStartLog && raidSpawn.mapKey === mapKey ? raidSpawn : null;
+    /**
+     * От какой точки планируем рейд: спавн, а как только игрок от него ушёл — его текущая позиция
+     * (её подтверждает перестроение ниже, иначе маршрут скакал бы на каждом шуме координат).
+     */
+    const anchor = useMemo(() => {
+        if (!spawnHere) return undefined;
+        const moved = planAnchor && planAnchor.raid === raidStartLog && planAnchor.mapKey === mapKey ? planAnchor : null;
+        return moved ? { pos: moved.pos, startHere: true } : { pos: spawnHere.pos, startHere: spawnHere.late };
+    }, [spawnHere, planAnchor, raidStartLog, mapKey]);
     const rawPlan: RaidPlan = useMemo(
         () =>
             !gameMap
                 ? { raids: [], budgetSec: 0, raidSec: 0 }
-                : spawnHere
-                  ? planWithSpawn(gameMap, stops, raidSettings, spawnHere.pos, extractOverride[mapKey], allowedExtracts)
+                : anchor
+                  ? planWithSpawn(gameMap, stops, raidSettings, anchor.pos, extractOverride[mapKey], allowedExtracts, anchor.startHere)
                   : planRaids(gameMap, stops, raidSettings, extractOverride[mapKey], allowedExtracts),
-        [gameMap, stops, raidSettings, extractOverride, mapKey, allowedExtracts, spawnHere],
+        [gameMap, stops, raidSettings, extractOverride, mapKey, allowedExtracts, anchor],
     );
 
     // Реальные пути по сетке проходимости: считаются в фоне, до готовности — прямые линии.
@@ -194,9 +232,9 @@ export default function App() {
     const setSel = (i: number | null) => setSelectedRaid((s) => ({ ...s, [mapKey]: i }));
 
     const sideTasks = useMemo(() => {
-        if (!bundle) return [];
+        if (!planBundle) return [];
         const out: { task: Task; text: string; players: Player[] }[] = [];
-        for (const task of bundle.tasks) {
+        for (const task of planBundle.tasks) {
             const owners = state.players.filter((p) => p.tasks[task.id] === "active");
             if (!owners.length) continue;
             for (const o of task.objectives) {
@@ -208,13 +246,13 @@ export default function App() {
             }
         }
         return out;
-    }, [bundle, state.players, mapKey, includeShoot]);
+    }, [planBundle, state.players, mapKey, includeShoot]);
 
     const otherTasks = useMemo(
-        () => (bundle && showOther ? bundle.tasks.filter((t) => taskOnMap(t, mapKey) && !state.players.some((p) => p.tasks[t.id])) : []),
-        [bundle, showOther, mapKey, state.players],
+        () => (planBundle && showOther ? planBundle.tasks.filter((t) => taskOnMap(t, mapKey) && !state.players.some((p) => p.tasks[t.id])) : []),
+        [planBundle, showOther, mapKey, state.players],
     );
-    const gear = useMemo(() => (bundle ? loadout(bundle, state.players, mapKey) : null), [bundle, state.players, mapKey]);
+    const gear = useMemo(() => (planBundle ? loadout(planBundle, state.players, mapKey) : null), [planBundle, state.players, mapKey]);
 
     // ---------- прогресс ----------
     const setTaskStatus = useCallback(
@@ -246,6 +284,7 @@ export default function App() {
             })),
         [setState],
     );
+    const setQuestPick = useCallback((questPick: QuestPick) => setState((st) => ({ ...st, questPick })), [setState]);
     const takeTask = useCallback(
         (taskId: string) => {
             const me = state.players.find((p) => p.id === state.activePlayer) ?? state.players[0];
@@ -273,7 +312,6 @@ export default function App() {
         if (!raid) return;
         setSession({ raid, startedAt: Date.now(), skipped: [] });
         setSel(i);
-        setTab("nav");
     };
     const stopRaid = () => {
         setSession(undefined);
@@ -281,14 +319,151 @@ export default function App() {
     };
     const markDone = () => target && setObjective(target.stop.players.map((p) => p.id), target.stop.objective.id, true);
     const skip = () => target && setSession((s) => (s ? { ...s, skipped: [...s.skipped, target.stop.id] } : s));
+    /**
+     * Предмета на месте нет: убрать это место и перестроить остаток маршрута от игрока.
+     * Без аргументов — место текущей цели (кнопка в HUD); с аргументами — любое место на карте:
+     * игрок мог свернуть с маршрута и проверить другое место по пути.
+     */
+    const markEmpty = (stopId?: string, point?: Vec3) => {
+        const id = stopId ?? target?.stop.id;
+        const spot = point ?? target?.point;
+        if (!id || !spot) return;
+        const from = fix && fix.mapKey === mapKey ? fix.position : undefined;
+        setSession((s) => {
+            if (!s) return s;
+            const pending = (st: RaidStep) => !isDone(st) && !s.skipped.includes(st.stop.id);
+            const step = s.raid.steps.find((st) => st.stop.id === id);
+            if (!step || !pending(step)) return s;
+            const r = dropSpot(s.raid, id, spot, pending, raidSettings, from);
+            return {
+                ...s,
+                raid: r.raid,
+                // мест не осталось — цель в этом рейде не выполнить
+                skipped: r.exhausted ? [...s.skipped, id] : s.skipped,
+                emptied: { ...s.emptied, [id]: (s.emptied?.[id] ?? 0) + 1 },
+            };
+        });
+    };
 
+    // ---------- симулятор движения (отладка) ----------
+    // Приложению про игрока нужна только позиция. Обычно она приходит из имён файлов скриншотов,
+    // которые игрок делает в рейде, а здесь её рисует sim.ts. Дальше разницы нет: карта, стрелка,
+    // путь по сетке и перестроение маршрута под позицию работают с этой позицией как обычно.
+    /** Маршрут, по которому водим симулятор: рейд сессии, иначе выбранный (или лучший) из плана. */
+    const simRide = session?.raid ?? plan.raids[sel ?? plan.raids.find((r) => r.best)?.index ?? 0];
+    const simCtxRef = useRef<{ ride?: Raid }>({});
+    simCtxRef.current = { ride: simRide };
+
+    /** Дошли до цели — снимаем её с маршрута. Только сессия: прогресс игрока не портим. */
+    const simEatRef = useRef<(at: Vec3) => void>(() => {});
+    simEatRef.current = (at) => {
+        if (!session || !simCfg.eat) return;
+        const hit = session.raid.steps.find((s) => !isDone(s) && !session.skipped.includes(s.stop.id) && Math.hypot(s.point.x - at.x, s.point.z - at.z) < 12);
+        if (!hit) return;
+        setSession((s) => (s && !s.skipped.includes(hit.stop.id) ? { ...s, skipped: [...s.skipped, hit.stop.id] } : s));
+    };
+
+    /** Один шаг: пройти speed*every метров к следующей точке пути. */
+    const simTickRef = useRef<() => void>(() => {});
+    simTickRef.current = () => {
+        const s = simRef.current;
+        if (!s || !gameMap || simCfg.mode === "manual") return;
+        const next = simStep(s, simCfg, simCtxRef.current.ride, simCfg.speed * simCfg.every);
+        simRef.current = next;
+        setFix(simFix(next, mapKey));
+        setSimView({ trail: next.trail, text: simText(next) });
+        simEatRef.current(next.pos);
+        if (next.done) {
+            setSimOn(false);
+            setSimView({ trail: next.trail, text: `${simText(next)} — прогон остановлен` });
+        }
+    };
+
+    const startSim = () => {
+        if (!gameMap) return;
+        const around = simCfg.mode === "circle" || simCfg.mode === "wander" || simCfg.mode === "manual";
+        const b = gameMap.display.bounds;
+        const from =
+            (around ? visibleFix?.position ?? simRide?.spawn : simRide?.spawn ?? visibleFix?.position) ??
+            simRide?.steps[0]?.point ??
+            // в ручном режиме идти не по чему — ставим игрока в центр карты, дальше он сам куда захочет
+            (simCfg.mode === "manual" ? { x: (b[0][0] + b[1][0]) / 2, y: 0, z: (b[0][1] + b[1][1]) / 2 } : undefined);
+        if (!from) {
+            setRaidNote("Симулятору негде идти: на этой карте нет маршрута и нет позиции игрока.");
+            return;
+        }
+        const at = Date.now();
+        if (realRaidActive && realRaidStart) {
+            if (!raidSpawn || raidSpawn.raid !== realRaidStart || raidSpawn.mapKey !== mapKey) setRaidSpawn({ raid: realRaidStart, mapKey, pos: from, late: false });
+        } else {
+            // рейда в логах нет — начало и «спавн» подставляем сами, ровно как их даёт первый скриншот
+            setSimRaid(at);
+            setRaidSpawn({ raid: at, mapKey, pos: from, late: false });
+            setPlanAnchor(null);
+        }
+        if (simCfg.inRaid && !session) {
+            const i = plan.raids.findIndex((r) => r === simRide);
+            if (i >= 0) startRaid(i);
+        }
+        const s = simStart(simCfg, session?.raid ?? simRide, from);
+        simRef.current = s;
+        setFix(simFix(s, mapKey));
+        setSimView({ trail: s.trail, text: simText(s) });
+        // «вручную» ходит только от рук человека, автостарт тут ни при чём
+        const running = simCfg.mode !== "manual" && simCfg.autoStart;
+        setSimOn(running);
+        noteRoute(
+            simCfg.mode === "manual"
+                ? "Симулятор в ручном режиме: позицию ставь кликом по карте или перетаскиванием маркера"
+                : running
+                  ? "Симулятор движения: настоящие скриншоты пока игнорируются, позиция рисуется сама"
+                  : "Симулятор сразу на паузе: шаг кнопкой «▸ Шаг» или позиция кликом по карте",
+        );
+    };
+    /** Пауза оставляет позицию и траекторию: можно шагать вручную или продолжить. */
+    const pauseSim = () => setSimOn(false);
+    const resumeSim = () => simRef.current && setSimOn(true);
+    const stepSim = () => simRef.current && simTickRef.current();
+    /**
+     * Позицию поставили руками: клик по карте или перетаскивание маркера игрока. Клик даёт только x/z,
+     * поэтому этаж оставляем тот, на котором стояли. Дальше разницы нет: позиция идёт в то же состояние,
+     * что и разбор скриншота, значит перестроение маршрута отрабатывает по обычным правилам.
+     */
+    const placeSim = (p: Vec3) => {
+        const s = simRef.current;
+        if (!s || !gameMap) return;
+        const next = simPlace(s, { ...p, y: s.pos.y });
+        simRef.current = next;
+        setFix(simFix(next, mapKey));
+        setSimView({ trail: next.trail, text: simText(next) });
+        simEatRef.current(next.pos);
+    };
+    const stopSim = () => {
+        simRef.current = null;
+        setSimOn(false);
+        setSimView(undefined);
+        setSimRaid(null);
+        setFix(undefined);
+    };
+
+    useEffect(() => {
+        if (!simOn || simCfg.mode === "manual") return;
+        const id = setInterval(() => simTickRef.current(), Math.max(0.1, simCfg.every) * 1000);
+        return () => clearInterval(id);
+    }, [simOn, simCfg.every, simCfg.mode]);
+
+    // сменилась карта — прогон по старой остановим, иначе позиции пойдут не про ту карту
+    useEffect(() => {
+        if (simRef.current) stopSim();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [mapKey]);
 
     // ---------- рейд по логам ----------
     const exitsHere = exitsLive;
     const offerNote = !raidActive
         ? undefined
         : spawnHere
-          ? `${spawnHere.late ? "Маршрут от твоей позиции" : "Маршрут от точки спавна"} · ${exitsHere ? `выходы: ${exitsHere.names.join(", ")}` : "учтены все выходы ЧВК — дважды нажми O и сделай скриншот, чтобы оставить только твои"}`
+          ? `${anchor?.startHere ? "Маршрут от твоей позиции" : "Маршрут от точки спавна"} · ${exitsHere ? `выходы: ${exitsHere.names.join(", ")}` : "учтены все выходы ЧВК — дважды нажми O и сделай скриншот, чтобы оставить только твои"}`
           : `Сделай скриншот (${screenshotKey}) сразу после спавна — построю маршрут от точки спавна. Если перед этим дважды нажать O, учту только открытые тебе выходы.`;
     const offerDefault = spawnHere ? 0 : sel ?? plan.raids.find((r) => r.best)?.index ?? 0;
     const showRaidPrompt = !session && raidActive && raidStartLog !== promptedRaid;
@@ -406,6 +581,8 @@ export default function App() {
         return watchScreenshots(
             h,
             (f) => {
+                // пока идёт прогон симулятора, скриншоты игрока не нужны: позиция рисуется сама
+                if (simRef.current) return;
                 setFix({ ...f, mapKey: mapKeyRef.current });
                 setLastShot(f.file);
                 onShotRef.current(f, h);
@@ -541,6 +718,82 @@ export default function App() {
     );
     const visibleFix = fix && fix.mapKey === mapKey ? fix : undefined;
 
+    /** Сообщение о перестроении: в окне (пока не скроют) и в виджете (само гаснет — игрок мог не посмотреть). */
+    const noteRoute = (text: string) => {
+        setRaidNote(text);
+        setRouteNote(text);
+    };
+    useEffect(() => {
+        if (!routeNote) return;
+        const t = setTimeout(() => setRouteNote(undefined), 45_000);
+        return () => clearTimeout(t);
+    }, [routeNote]);
+
+    // ---------- маршрут под текущую позицию ----------
+    // Игрок идёт по карте, и порядок целей (как и то, к какой из нескольких вести) должен считаться
+    // от него, а не от спавна. Но не на каждом скриншоте: пороги, когда перестроение действительно
+    // нужно, — в replan.ts (шум координат + дорогой пересчёт путей по сетке).
+    // Если игрок встал рядом с непроверенным местом цели (у цели таких мест может быть несколько),
+    // активной делаем именно эту цель — пороги NEAR_* тоже в replan.ts.
+    useEffect(() => {
+        if (session || !gameMap || !spawnHere || !anchor || !visibleFix || !raidStartLog) return;
+        const at = visibleFix.position;
+        const saved = planAnchor && planAnchor.raid === raidStartLog && planAnchor.mapKey === mapKey ? planAnchor : null;
+        const shape = (r: Raid | undefined, start: Vec3) => ({ from: start, points: r?.steps.map((s) => s.point) ?? [], exit: r?.extract?.position });
+        // план от старой точки и план от новой — сравниваем оба, уже стоя в новой точке
+        const was = planWithSpawn(gameMap, stops, raidSettings, anchor.pos, extractOverride[mapKey], allowedExtracts).raids[0];
+        const now = planWithSpawn(gameMap, stops, raidSettings, at, extractOverride[mapKey], allowedExtracts).raids[0];
+        // встал рядом с местом цели, к которому план ведёт не первым, — план должен повести к нему сразу,
+        // пороги «отошёл на MOVE_M» и пауза между перестроениями тут только помешали бы
+        const jump = approachJump(now?.steps ?? [], at);
+        if (jump && straightDist(anchor.pos, at) < 0.5) return; // якорь уже здесь: перестроить нечего, состояние не гоняем
+        if (!jump) {
+            if (movedFrom(anchor.pos, at) < MOVE_M) return;
+            if (saved && Date.now() - saved.at < COOLDOWN_MS) return;
+        }
+        const cmp = worthReordering(shape(was, at), shape(now, at));
+        if (!jump && !cmp.yes) return;
+        setPlanAnchor({ raid: raidStartLog, mapKey, pos: at, at: Date.now() });
+        const nearName = jump ? now.steps[jump.index]?.stop.task.name : undefined;
+        noteRoute(
+            nearName
+                ? `Ты у места цели «${nearName}» — план пересчитан от этой точки`
+                : cmp.savedM >= 1
+                  ? `Маршрут перестроен под твою позицию: стало короче на ~${Math.round(cmp.savedM)} м (по прямой)`
+                  : "Маршрут перестроен под твою позицию: из неё целей влезает больше",
+        );
+    }, [session, gameMap, spawnHere, anchor, visibleFix, raidStartLog, planAnchor, stops, raidSettings, extractOverride, mapKey, allowedExtracts, setPlanAnchor]);
+
+    // Шли по маршруту, позиция обновилась — перестраиваем его остаток от игрока
+    const replanRef = useRef<{ key: number; pos?: Vec3; at: number }>({ key: 0, at: 0 });
+    useEffect(() => {
+        if (!session || !visibleFix) return;
+        const key = session.startedAt;
+        const seen = replanRef.current.key === key ? replanRef.current : { key, at: 0 };
+        const at = visibleFix.position;
+        const pending = (s: RaidStep) => !isDone(s) && !session.skipped.includes(s.stop.id);
+        // Подошёл к другому месту цели — перестраиваем сразу: пороги «отошёл на MOVE_M» и пауза между
+        // перестроениями здесь только мешают (иначе, встав рядом с целью, придётся ждать минуту).
+        const jump = approachJump(session.raid.steps.filter(pending), at);
+        if (!jump) {
+            if (movedFrom(seen.pos, at) < MOVE_M) return;
+            if (Date.now() - seen.at < COOLDOWN_MS) return;
+        }
+        // отсчёт времени целей — от начала рейда в логах (он точнее момента нажатия «Начать»)
+        const clock = logState?.raidStart && logState.raidStart > session.startedAt - 10 * 60_000 ? logState.raidStart : session.startedAt;
+        const r = rerouteFrom(session.raid, at, pending, raidSettings, (Date.now() - clock) / 1000);
+        // позицию фиксируем и когда перестроение не потребовалось: иначе одна и та же проверка на каждом шуме
+        // (переключение цели паузу между перестроениями не тратит — оно и так по факту перестроение)
+        replanRef.current = { key, pos: at, at: jump ? seen.at : Date.now() };
+        if (!r) return;
+        setSession((s) => (s && s.startedAt === key ? { ...s, raid: r.raid } : s));
+        noteRoute(
+            r.switchedTo
+                ? `Активная цель — «${r.switchedTo}»: ведём к месту, рядом с которым ты встал${r.savedM >= 1 ? `, и маршрут от него ближе на ~${Math.round(r.savedM)} м` : ""}`
+                : `Остаток маршрута перестроен от твоей позиции: стало короче на ~${Math.round(r.savedM)} м (по прямой)`,
+        );
+    }, [session, visibleFix, isDone, raidSettings, logState?.raidStart]);
+
     // Путь для навигатора: по общей сетке, а у цели (≤140 м) — подробный, через двери и лестницы.
     const [guide, setGuide] = useState<{ points: [number, number][]; length: number; detail?: DetailRoute }>();
     const goal = target?.point ?? session?.raid.extract?.position;
@@ -637,12 +890,14 @@ export default function App() {
                 extract={session.raid.extract}
                 onDone={markDone}
                 onSkip={skip}
+                onEmpty={() => markEmpty()}
                 onStop={stopRaid}
                 raidStartFromLog={logState?.raidStart}
                 guide={guide}
                 compact={hudCompact}
                 onToggleCompact={() => setHudCompact(!hudCompact)}
                 screenshotKey={screenshotKey}
+                sim={!!simView}
             />
         ) : null;
 
@@ -656,7 +911,21 @@ export default function App() {
             const timerStart = logStart && logStart > session.startedAt - 10 * 60_000 ? logStart : session.startedAt;
             m = {
                 kind: "hud",
-                hud: computeHud({ map: gameMap, raid: session.raid, timerStart, fix: visibleFix, target, remaining, extract: session.raid.extract, guide, screenshotKey, now: Date.now() }),
+                hud: computeHud({
+                    map: gameMap,
+                    raid: session.raid,
+                    timerStart,
+                    fix: visibleFix,
+                    target,
+                    remaining,
+                    extract: session.raid.extract,
+                    guide,
+                    screenshotKey,
+                    now: Date.now(),
+                    emptied: session.emptied,
+                    note: routeNote,
+                    sim: !!simView,
+                }),
             };
         } else if (showRaidPrompt && gameMap && raidStartLog) {
             m = { kind: "offer", offer: raidOffer(gameMap.name, raidStartLog, plan.raids, offerDefault, offerNote) };
@@ -670,6 +939,7 @@ export default function App() {
     actionRef.current = (a) => {
         if (a.type === "done") markDone();
         else if (a.type === "skip") skip();
+        else if (a.type === "empty") markEmpty();
         else if (a.type === "stop") stopRaid();
         else if (a.type === "start") {
             if (raidStartLog) setPromptedRaid(raidStartLog);
@@ -747,7 +1017,7 @@ export default function App() {
                                 key={w}
                                 className={"conn-chip " + l.status}
                                 title={hint}
-                                onClick={() => (l.status === "need-permission" ? connect(w) : l.status !== "on" ? setShowSetup(true) : setTab("nav"))}
+                                onClick={() => (l.status === "need-permission" ? connect(w) : l.status !== "on" ? setShowSetup(true) : setTab("settings"))}
                             >
                                 <span className="led" />
                                 {label}
@@ -759,7 +1029,7 @@ export default function App() {
                 </div>
                 <UpdateBadge />
                 <button className="setup-btn" onClick={() => setShowSetup(true)} title="Первая настройка: папки игры, виджет, группа">
-                    ⚙ Настройка
+                    Мастер настройки
                 </button>
                 <WindowControls />
             </header>
@@ -788,8 +1058,12 @@ export default function App() {
                             onTakeTask={takeTask}
                             focus={focus}
                             onSelectStop={onSelectStop}
+                            onMarkEmpty={session ? markEmpty : undefined}
                             showHazards={showHazards}
                             availableExtracts={allowedExtracts}
+                            simTrail={simView?.trail}
+                            sim={!!simView}
+                            onPlace={simView ? placeSim : undefined}
                         />
                         <div className="map-toggles">
                             <label className="check"><input type="checkbox" checked={showLabels} onChange={(e) => setShowLabels(e.target.checked)} /> районы</label>
@@ -835,9 +1109,16 @@ export default function App() {
                                     ["market", "Барахолка"],
                                     ["nav", session ? "● Навигатор" : "Навигатор"],
                                     ["players", "Группа"],
+                                    ["settings", "⚙"],
                                 ] as [Tab, string][]
                             ).map(([k, label]) => (
-                                <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
+                                <button
+                                    key={k}
+                                    className={(tab === k ? "on" : "") + (k === "settings" ? " tab-icon" : "")}
+                                    title={k === "settings" ? "Настройки" : undefined}
+                                    aria-label={k === "settings" ? "Настройки" : undefined}
+                                    onClick={() => setTab(k)}
+                                >
                                     {label}
                                 </button>
                             ))}
@@ -855,6 +1136,8 @@ export default function App() {
                                     scan={scanEl}
                                     stopLabels={stopLabels}
                                     onPickStop={pickStop}
+                                    pick={state.questPick}
+                                    setPick={setQuestPick}
                                 />
                             )}
                             {tab === "raids" && (
@@ -915,11 +1198,7 @@ export default function App() {
                                     <NavigatorTab
                                         shots={links.shots}
                                         logs={links.logs}
-                                        connectShots={() => connect("shots")}
-                                        connectLogs={() => connect("logs")}
-                                        disconnect={disconnect}
-                                        fix={fix}
-                                        log={logState}
+                                        openSettings={() => setTab("settings")}
                                         follow={follow}
                                         setFollow={setFollow}
                                         autoMap={autoMap}
@@ -928,28 +1207,70 @@ export default function App() {
                                         openPip={openPip}
                                         pipSupported={true}
                                         sessionActive={!!session}
-                                        meName={(state.players.find((x) => x.id === state.activePlayer) ?? state.players[0]).name}
-                                        autoSync={state.autoSync !== false}
-                                        setAutoSync={(b) => setState((st) => ({ ...st, autoSync: b }))}
-                                        onSyncHistory={syncHistory}
-                                        syncNote={syncNote}
-                                        historyProgress={historyProgress}
-                                        screenshotKey={state.screenshotKey ?? ""}
-                                        setScreenshotKey={(k) => setState((st) => ({ ...st, screenshotKey: k }))}
                                         autoOverlay={state.autoOverlay !== false}
                                         setAutoOverlay={(b) => setState((st) => ({ ...st, autoOverlay: b }))}
                                         overlay={ovState}
-                                        onDataUpdated={() => {
-                                            resetStyled();
-                                            setDataRev((n) => n + 1);
-                                        }}
                                     />
                                 </>
+                            )}
+                            {tab === "settings" && (
+                                <SettingsTab
+                                    shots={links.shots}
+                                    logs={links.logs}
+                                    connectShots={() => connect("shots")}
+                                    connectLogs={() => connect("logs")}
+                                    disconnect={disconnect}
+                                    fix={fix}
+                                    log={logState}
+                                    meName={(state.players.find((x) => x.id === state.activePlayer) ?? state.players[0]).name}
+                                    autoSync={state.autoSync !== false}
+                                    setAutoSync={(b) => setState((st) => ({ ...st, autoSync: b }))}
+                                    onSyncHistory={syncHistory}
+                                    syncNote={syncNote}
+                                    historyProgress={historyProgress}
+                                    screenshotKey={state.screenshotKey ?? ""}
+                                    setScreenshotKey={(k) => setState((st) => ({ ...st, screenshotKey: k }))}
+                                    onDataUpdated={() => {
+                                        resetStyled();
+                                        setDataRev((n) => n + 1);
+                                    }}
+                                    players={state.players}
+                                    activePlayer={state.activePlayer}
+                                    onResetProgress={(id) =>
+                                        setState((st) => ({
+                                            ...st,
+                                            players: st.players.map((x) => (id === null || x.id === id ? { ...x, tasks: {}, objectivesDone: {} } : x)),
+                                            // события логов текущей сессии применятся заново
+                                            logSync: undefined,
+                                        }))
+                                    }
+                                    sim={{
+                                        cfg: simCfg,
+                                        setCfg: setSimCfg,
+                                        on: simOn,
+                                        has: !!simRef.current,
+                                        text: simView?.text,
+                                        onStart: startSim,
+                                        onPause: pauseSim,
+                                        onResume: resumeSim,
+                                        onStep: stepSim,
+                                        onStop: stopSim,
+                                    }}
+                                />
                             )}
                             {tab === "players" && <PlayersTab state={state} setState={setState} />}
                         </div>
                         <footer>
-                            Данные <a href="https://tarkov.dev" target="_blank" rel="noreferrer">tarkov.dev</a> от {new Date(bundle.generatedAt).toLocaleDateString("ru-RU")} · карты{" "}
+                            Данные <a href="https://tarkov.dev" target="_blank" rel="noreferrer">tarkov.dev</a> от {new Date(bundle.generatedAt).toLocaleDateString("ru-RU")}
+                            {bundle.questsCheckedAt && (
+                                <>
+                                    {" "}· список квестов{" "}
+                                    <a href="https://tarkov-market.com" target="_blank" rel="noreferrer">
+                                        tarkov-market.com
+                                    </a>
+                                </>
+                            )}{" "}
+                            · карты{" "}
                             <a href="https://github.com/the-hideout/tarkov-dev-svg-maps" target="_blank" rel="noreferrer">tarkov-dev-svg-maps</a> (CC BY-NC-SA 4.0)
                         </footer>
                     </aside>

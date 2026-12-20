@@ -12,7 +12,7 @@
 // С процессом игры приложение не взаимодействует: не читает память, не внедряется,
 // не нажимает клавиши. Сочетания клавиш регистрируются в Windows, а не в игре.
 
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, net, Notification, protocol, shell, screen, Tray } from "electron";
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, net, Notification, protocol, safeStorage, shell, screen, Tray } from "electron";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -41,6 +41,14 @@ const SETTINGS_FILE = path.join(USER, "settings.json");
 
 app.setAppUserModelId("app.sherpa.tarkov");
 
+// окно цены почти всё время скрыто, а Chromium понижает приоритет скрытых окон и их потоков — тогда первое
+// распознавание после паузы шло ~0,9 с вместо ~0,1 с (особенно пока игра занимает процессор)
+app.commandLine.appendSwitch("disable-renderer-backgrounding");
+app.commandLine.appendSwitch("disable-background-timer-throttling");
+app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
+// Windows 11 переводит фоновые процессы Chromium в «режим эффективности» (EcoQoS: медленные ядра, низкая частота)
+app.commandLine.appendSwitch("disable-features", "UseEcoQoSForBackgroundProcess,IntensiveWakeUpThrottling,CalculateNativeWinOcclusion");
+
 // одна копия приложения: повторный запуск просто показывает окно
 if (!app.requestSingleInstanceLock()) {
     app.quit();
@@ -60,6 +68,7 @@ let settings = {
     paths: { screenshots: null, logs: null },
     prefs: { closeToTray: true },
     hotkeys: {}, // переназначенные сочетания: действие → «Ctrl+Shift+P», "" — выключено
+    tmKey: null, // API-ключ tarkov-market, зашифрованный safeStorage (base64)
 };
 try {
     const saved = JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf8"));
@@ -71,6 +80,47 @@ let saveTimer = null;
 function saveSettings() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => fsp.mkdir(USER, { recursive: true }).then(() => fsp.writeFile(SETTINGS_FILE, JSON.stringify(settings, null, 2))).catch(() => {}), 400);
+}
+
+// ---------------- ключ tarkov-market ----------------
+
+function tmKey() {
+    if (!settings.tmKey) return null;
+    try {
+        return safeStorage.decryptString(Buffer.from(settings.tmKey, "base64"));
+    } catch {
+        return null; // профиль Windows сменился — ключ придётся ввести заново
+    }
+}
+
+const MARKET_QUESTS_FILE = () => path.join(USER_DATA, "market-quests.json");
+function marketQuestsCachedAt() {
+    try {
+        return JSON.parse(fs.readFileSync(MARKET_QUESTS_FILE(), "utf8")).generatedAt ?? null;
+    } catch {
+        return null;
+    }
+}
+
+/** Список квестов tarkov-market для обновления данных: свежий (есть ключ), прошлый скачанный или встроенный (undefined). */
+async function freshMarketQuests(log) {
+    const key = tmKey();
+    if (key) {
+        try {
+            const { fetchMarketQuests } = await import(pathToFileURL(path.join(ROOT, "scripts", "sync-market-quests.mjs")).href);
+            const list = await fetchMarketQuests({ key, fetch: (u, i) => net.fetch(u, i), log });
+            await fsp.mkdir(USER_DATA, { recursive: true });
+            await fsp.writeFile(MARKET_QUESTS_FILE(), JSON.stringify(list));
+            return list;
+        } catch (err) {
+            log("Список квестов tarkov-market не обновлён: " + err.message);
+        }
+    }
+    try {
+        return JSON.parse(await fsp.readFile(MARKET_QUESTS_FILE(), "utf8"));
+    } catch {
+        return undefined;
+    }
 }
 
 // ---------------- протокол app:// — интерфейс и данные ----------------
@@ -98,11 +148,39 @@ function inside(base, rel) {
     return p === base || p.startsWith(base + path.sep) ? p : null;
 }
 
+/**
+ * Картинка предмета в клетках с tarkov.dev — для распознавания цены по иконке.
+ * Сервер картинок не отдаёт CORS, и окно цены не смогло бы прочитать её пиксели, поэтому картинка
+ * берётся здесь и один раз сохраняется на диск: дальше распознавание работает без сети.
+ */
+async function gridIcon(id) {
+    const file = path.join(USER_DATA, "icons", `${id}.webp`);
+    const headers = { "content-type": "image/webp", "cache-control": "max-age=604800", "x-content-type-options": "nosniff" };
+    if (DEV_URL) headers["access-control-allow-origin"] = originOf(DEV_URL);
+    try {
+        return new Response(await fsp.readFile(file), { headers });
+    } catch {
+        /* ещё не скачана */
+    }
+    try {
+        const r = await net.fetch(`https://assets.tarkov.dev/${id}-grid-image.webp`);
+        if (!r.ok) return new Response("not found", { status: 404 });
+        const buf = Buffer.from(await r.arrayBuffer());
+        await fsp.mkdir(path.dirname(file), { recursive: true });
+        await fsp.writeFile(file, buf);
+        return new Response(buf, { headers });
+    } catch {
+        return new Response("offline", { status: 503 });
+    }
+}
+
 function registerAppProtocol() {
     protocol.handle("app", async (req) => {
         const url = new URL(req.url);
         if (url.host !== "app") return new Response("not found", { status: 404 });
         let rel = decodeURIComponent(url.pathname).replace(/^\/+/, "") || "index.html";
+        const icon = /^icons\/([0-9a-f]{24})\.webp$/.exec(rel);
+        if (icon) return gridIcon(icon[1]);
         // данные и карты: сначала свежая копия пользователя, затем то, что пришло с приложением
         const bases = rel.startsWith("data/") || rel.startsWith("maps/") ? [USER_DATA, DIST, PUBLIC] : [DIST];
         for (const base of bases) {
@@ -320,6 +398,7 @@ function fitOnScreen(b) {
 function createOverlay() {
     if (overlayWin) {
         overlayWin.showInactive();
+        sendOverlayState(); // окно уже было: «show» может и не сработать, а состояние уехать должно
         return overlayWin;
     }
     const b = fitOnScreen(settings.overlay);
@@ -357,9 +436,14 @@ function createOverlay() {
     };
     overlayWin.on("resize", remember);
     overlayWin.on("move", remember);
+    // виджет прячут не только кнопкой: горячая клавиша, крестик в самом виджете.
+    // Интерфейс должен знать правду, иначе кнопка «Открыть виджет» залипнет нажатой.
+    overlayWin.on("show", sendOverlayState);
+    overlayWin.on("hide", sendOverlayState);
     overlayWin.on("closed", () => {
         overlayWin = null;
         mainWin?.webContents.send("overlay:closed");
+        sendOverlayState();
     });
     return overlayWin;
 }
@@ -370,8 +454,14 @@ function applyClickThrough() {
     overlayWin.setIgnoreMouseEvents(on, { forward: true });
 }
 
+/**
+ * Открыт ли виджет на самом деле. Окно может жить и быть скрытым (горячая клавиша прячет его,
+ * а не закрывает), поэтому «существует» и «открыт» — разные вещи.
+ */
+const overlayOpen = () => !!overlayWin && !overlayWin.isDestroyed() && overlayWin.isVisible();
+
 function sendOverlayState() {
-    const s = { opacity: settings.overlay.opacity, clickThrough: !!settings.overlay.clickThrough, open: !!overlayWin };
+    const s = { opacity: settings.overlay.opacity, clickThrough: !!settings.overlay.clickThrough, open: overlayOpen() };
     overlayWin?.webContents.send("overlay:state", s);
     mainWin?.webContents.send("overlay:state", s);
 }
@@ -397,7 +487,7 @@ function trayMenu() {
         up?.status === "ready" ? `Установить обновление ${up.version}` : up?.status === "available" ? `Скачать обновление ${up.version}` : "Проверить обновления";
     return Menu.buildFromTemplate([
         { label: "Открыть Sherpa", click: showMain },
-        { label: overlayWin?.isVisible() ? "Скрыть виджет" : "Показать виджет", click: () => HOTKEYS["CommandOrControl+Shift+N"]() },
+        { label: overlayOpen() ? "Скрыть виджет" : "Показать виджет", click: () => HOTKEY_ACTIONS.overlay() },
         {
             label: "Цена по наведению",
             type: "checkbox",
@@ -589,7 +679,7 @@ function registerIpc() {
         applyClickThrough();
         sendOverlayState();
     });
-    handle("overlay:getState", UI, () => ({ opacity: settings.overlay.opacity, clickThrough: !!settings.overlay.clickThrough, open: !!overlayWin }));
+    handle("overlay:getState", UI, () => ({ opacity: settings.overlay.opacity, clickThrough: !!settings.overlay.clickThrough, open: overlayOpen() }));
     on("overlay:model", MAIN, (_e, model) => {
         lastModel = model;
         overlayWin?.webContents.send("overlay:model", model);
@@ -621,7 +711,9 @@ function registerIpc() {
     async function runSync(e, modes) {
         const send = (m) => e.sender.send("data:progress", m);
         const { syncData } = await import(pathToFileURL(path.join(ROOT, "scripts", "sync-data.mjs")).href);
+        const marketQuests = await freshMarketQuests(send);
         await syncData({
+            marketQuests,
             outData: path.join(USER_DATA, "data"),
             outSvg: path.join(USER_DATA, "maps", "svg"),
             modes,
@@ -638,6 +730,27 @@ function registerIpc() {
         return settings.lastSync;
     }
     handle("data:info", MAIN, () => ({ lastSync: settings.lastSync ?? null, hasUserData: exists(path.join(USER_DATA, "data", "regular.json")) }));
+
+    // API-ключ tarkov-market: в окно не возвращается — только «задан» и последние символы
+    handle("tm:info", MAIN, () => {
+        const key = tmKey();
+        return { set: !!key, tail: key ? key.slice(-4) : null, canEncrypt: safeStorage.isEncryptionAvailable(), questsAt: marketQuestsCachedAt() };
+    });
+    handle("tm:set", MAIN, async (_e, key) => {
+        if (key === null) {
+            settings.tmKey = null;
+            saveSettings();
+            return { characters: [] };
+        }
+        if (typeof key !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(key.trim())) throw new Error("Ключ выглядит неправильно: латинские буквы и цифры, 16–128 символов");
+        if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows не даёт зашифровать ключ — сохранить его нельзя");
+        const { marketCharacters } = await import(pathToFileURL(path.join(ROOT, "scripts", "sync-market-quests.mjs")).href);
+        // сначала проверка ключа: в настройки попадает только рабочий
+        const characters = await marketCharacters({ key: key.trim(), fetch: (u, i) => net.fetch(u, i) });
+        settings.tmKey = safeStorage.encryptString(key.trim()).toString("base64");
+        saveSettings();
+        return { characters };
+    });
 
     // горячие клавиши
     const sendHotkeys = () => broadcast("hotkeys:state", hotkeysState());

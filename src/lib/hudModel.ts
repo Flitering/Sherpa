@@ -39,6 +39,8 @@ export interface HudPoint {
     z: number;
     label: string;
     target?: boolean;
+    /** Другое возможное место той же цели (маршрут ведёт к ближайшему). */
+    alt?: boolean;
 }
 
 export interface HudModel {
@@ -54,6 +56,8 @@ export interface HudModel {
     objText?: string;
     players: { name: string; color: string }[];
     hasTarget: boolean;
+    /** У цели несколько мест: можно отметить «здесь нет». left — сколько мест осталось, empty — сколько уже пустых. */
+    spots?: { left: number; empty: number };
     fix?: { x: number; y: number; z: number; heading?: number; time: number };
     distance?: number;
     arrowDeg?: number;
@@ -63,9 +67,13 @@ export interface HudModel {
     pathMin?: number;
     arrived: boolean;
     guide?: [number, number][];
+    /** Короткое сообщение о перестроении маршрута — видно в виджете, пока не исчезнет. */
+    note?: string;
     points: HudPoint[];
     extract?: { x: number; z: number; name: string };
     screenshotKey: string;
+    /** Позицию рисует симулятор движения (отладка) — в виджете это надо видеть. */
+    sim?: boolean;
 }
 
 export interface HudInput {
@@ -79,6 +87,12 @@ export interface HudInput {
     guide?: { points: [number, number][]; length: number; detail?: DetailRoute };
     screenshotKey: string;
     now: number;
+    /** Позицию рисует симулятор движения (отладка). */
+    sim?: boolean;
+    /** Короткое сообщение о перестроении маршрута (игрок в игре, а перестроение меняет цель). */
+    note?: string;
+    /** Места, отмеченные «здесь нет» в этом рейде: id точки маршрута → число. */
+    emptied?: Record<string, number>;
 }
 
 export function computeHud(inp: HudInput): HudModel {
@@ -149,6 +163,10 @@ export function computeHud(inp: HudInput): HudModel {
         objText: target?.stop.objective.text,
         players: target ? target.stop.players.map((p) => ({ name: p.name, color: p.color })) : [],
         hasTarget: !!target,
+        spots:
+            target && (target.stop.points.length > 1 || inp.emptied?.[target.stop.id])
+                ? { left: target.stop.points.length, empty: inp.emptied?.[target.stop.id] ?? 0 }
+                : undefined,
         fix: fix ? { ...fix.position, heading: fix.heading, time: fix.time } : undefined,
         distance,
         arrowDeg,
@@ -158,9 +176,15 @@ export function computeHud(inp: HudInput): HudModel {
         pathMin: guide ? Math.max(1, Math.round((guide.length * 1.1) / 2.2 / 60)) : undefined,
         arrived: straight !== undefined && straight < 7 && !floorText,
         guide: guide?.points,
-        points: inp.remaining.map((s) => ({ ...s.point, label: `${raid.index + 1}.${raid.steps.indexOf(s) + 1}`, target: s === target })),
+        note: inp.note,
+        points: inp.remaining.flatMap((s) => {
+            const label = `${raid.index + 1}.${raid.steps.indexOf(s) + 1}`;
+            const alts = s.stop.points.filter((p) => p.position !== s.point).map((p) => ({ ...p.position, label, alt: true }));
+            return [...alts, { ...s.point, label, target: s === target }];
+        }),
         extract: extract ? { x: extract.position.x, z: extract.position.z, name: extract.name } : undefined,
         screenshotKey: inp.screenshotKey,
+        sim: inp.sim,
     };
 }
 

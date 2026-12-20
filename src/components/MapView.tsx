@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import type { Bundle, GameMap, LayerExtent, MapLayer, Vec3 } from "../types";
-import { makeCRS, onLevel, toBounds, toLatLng } from "../lib/crs";
+import { fromLatLng, makeCRS, onLevel, toBounds, toLatLng } from "../lib/crs";
 import { objectivePoints } from "../lib/quests";
 import type { RaidPlan } from "../lib/raids";
 import type { PlayerFix } from "../lib/navigator";
@@ -44,6 +44,16 @@ interface Props {
     onTakeTask: (taskId: string) => void;
     focus?: MapFocus;
     onSelectStop: (stopId: string, raid: number) => void;
+    /** В рейде: на этом месте предмета нет — убрать место и перестроить маршрут. */
+    onMarkEmpty?: (stopId: string, point: Vec3) => void;
+    /** Симулятор движения (отладка): след прогона и отметка, что позиция нарисована сама. */
+    simTrail?: Vec3[];
+    sim?: boolean;
+    /**
+     * Симулятор (отладка): позиция игрока по клику. Клик по маркеру цели до карты не доходит,
+     * поэтому выбор цели не ломается. Маркер игрока в этом случае можно перетянуть.
+     */
+    onPlace?: (p: Vec3) => void;
 }
 
 
@@ -182,6 +192,34 @@ function MapView(props: Props) {
     onSelectRef.current = props.onSelectStop;
     const onTakeRef = useRef(props.onTakeTask);
     onTakeRef.current = props.onTakeTask;
+    const onEmptyRef = useRef(props.onMarkEmpty);
+    onEmptyRef.current = props.onMarkEmpty;
+    const canEmpty = !!props.onMarkEmpty;
+    /** Окно у места цели в рейде: «Здесь нет» — для целей с несколькими местами. */
+    const emptyPopup = (m: L.Marker, stopId: string, point: Vec3, title: string, left: number) => {
+        const box = document.createElement("div");
+        box.className = "popup";
+        const b = document.createElement("b");
+        b.textContent = title;
+        const d = document.createElement("div");
+        d.className = "muted";
+        d.textContent = left > 1 ? `Мест для проверки: ${left}` : "Последнее место";
+        const btn = document.createElement("button");
+        btn.textContent = "✗ Здесь нет";
+        btn.title = "Предмета на этом месте нет — убрать его и перестроить маршрут";
+        btn.onclick = () => {
+            m.closePopup();
+            onEmptyRef.current?.(stopId, point);
+        };
+        box.append(b, d, btn);
+        m.bindPopup(box, { offset: [0, -8] });
+        // подсказка при наведении закрыла бы окно с кнопкой
+        m.on("popupopen", () => {
+            m.closeTooltip();
+            m.getTooltip()?.setOpacity(0);
+        });
+        m.on("popupclose", () => m.getTooltip()?.setOpacity(0.9));
+    };
 
     // подписи районов: зависят только от «ступени» зума
     const sizes = useMemo(() => [...new Set(display.labels.map((l) => l.size))].sort((a, b) => b - a), [display]);
@@ -363,17 +401,37 @@ function MapView(props: Props) {
             const dim = sel !== null && ri !== sel ? " dim" : "";
             const faint = faintRoutes ? " faint" : "";
             const color = raid.color;
-            for (const st of raid.steps) {
-                for (const pt of st.stop.points) {
+            // все места одной цели — одна группа: пунктир от основной метки к каждому запасному месту
+            // и общая подсветка при наведении на любую из меток
+            const groups = new Map<string, (L.Marker | L.Polyline)[]>();
+            const join = (id: string, l: L.Marker | L.Polyline) => groups.set(id, [...(groups.get(id) ?? []), l]);
+            raid.steps.forEach((st, si) => {
+                const total = st.stop.points.length;
+                st.stop.points.forEach((pt, pi) => {
                     const off = lvl(pt.position, pt.top, pt.bottom);
                     if (pt.outline) {
                         L.polygon(pt.outline.map(([x, z]) => toLatLng({ x, z })), { color, weight: 1.5, fillOpacity: 0.15, className: "zone" + off + dim, interactive: false }).addTo(g);
                     }
-                    if (pt.kind === "item" && pt.position !== st.point) {
-                        L.circleMarker(toLatLng(pt.position), { radius: 3.5, color, weight: 1.5, fillOpacity: 0.3, className: "alt" + off + dim, interactive: false }).addTo(g);
-                    }
-                }
-            }
+                    if (pt.position === st.point) return;
+                    // другие места, где может быть цель (точки появления предмета, запасные зоны): маршрут ведёт
+                    // к ближайшему, но подойдёт любое
+                    const done = props.doneStops.has(st.stop.id);
+                    const link = L.polyline([toLatLng(st.point), toLatLng(pt.position)], { color, className: "alt-link" + dim + (done ? " done" : ""), interactive: false }).addTo(g);
+                    join(st.stop.id, link);
+                    const m = L.marker(toLatLng(pt.position), {
+                        icon: L.divIcon({ className: "stop-alt" + dim + (done ? " done" : "") + off, html: `<span style="--rc:${color}">${ri + 1}.${si + 1}</span>`, iconSize: [22, 16] }),
+                        zIndexOffset: dim ? -100 : 500,
+                    });
+                    m.bindTooltip(
+                        `<b>${escapeHtml(st.stop.task.name)}</b><br>${escapeHtml(st.stop.objective.text)}<br><span class="muted">Возможное место ${pi + 1} из ${total} — маршрут ведёт к ближайшему${pt.approx ? "<br>место по карте вики, примерно ±10 м" : ""}</span>`,
+                        { direction: "top", offset: [0, -8] },
+                    );
+                    m.on("click", () => onSelectRef.current(st.stop.id, ri));
+                    if (canEmpty && !done) emptyPopup(m, st.stop.id, pt.position, st.stop.task.name, total);
+                    m.addTo(g);
+                    join(st.stop.id, m);
+                });
+            });
             if (raid.legs?.length) {
                 const lines = raid.legs.map((leg) => leg.map(([x, z]) => toLatLng({ x, z })));
                 L.polyline(lines, { color, className: "route-line real" + dim + faint, interactive: false }).addTo(g);
@@ -386,7 +444,7 @@ function MapView(props: Props) {
             }
             if (raid.spawn && !dim) {
                 L.marker(toLatLng(raid.spawn), { icon: L.divIcon({ className: "spawn-pin", html: "S", iconSize: [18, 18] }) })
-                    .bindTooltip(raid.spawnKnown ? "Точка спавна (по скриншоту)" : "Вероятный спавн (ближайший к первой точке)")
+                    .bindTooltip(raid.startHere ? "Старт маршрута — твоя позиция (по скриншоту)" : raid.spawnKnown ? "Точка спавна (по скриншоту)" : "Вероятный спавн (ближайший к первой точке)")
                     .addTo(g);
             }
             raid.steps.forEach((s, i) => {
@@ -397,17 +455,29 @@ function MapView(props: Props) {
                 const cls = "stop" + dim + (done ? " done" : "") + (target ? " target" : "") + (shared ? " shared" : "") + lvl(s.point, pt?.top, pt?.bottom);
                 const label = `${ri + 1}.${i + 1}`; // всегда «рейд.точка» — так же, как в карточках квестов
                 const who = s.stop.players.map((p) => `<i style="background:${safeColor(p.color)}"></i>`).join("");
+                const places = s.stop.points.length;
+                // число мест, где может быть цель, — значком на основной метке
+                const many = places > 1 ? `<b class="places" style="--rc:${color}">${places}</b>` : "";
                 const m = L.marker(toLatLng(s.point), {
-                    icon: L.divIcon({ className: cls, html: `<span style="--rc:${color}">${done ? "✓" : label}</span><em>${who}</em>`, iconSize: [26, 26] }),
+                    icon: L.divIcon({ className: cls, html: `<span style="--rc:${color}">${done ? "✓" : label}</span>${many}<em>${who}</em>`, iconSize: [26, 26] }),
                     zIndexOffset: dim ? 0 : 1000,
                 });
-                m.bindTooltip(`<b>${escapeHtml(s.stop.task.name)}</b><br>${escapeHtml(s.stop.objective.text)}`, { direction: "top", offset: [0, -12] });
+                const where =
+                    (places > 1 ? `<br><span class="muted">Одно из ${places} возможных мест (связаны пунктиром) — ближайшее по маршруту</span>` : "") +
+                    (pt?.approx ? `<br><span class="muted">место по карте вики, примерно ±10 м</span>` : "");
+                m.bindTooltip(`<b>${escapeHtml(s.stop.task.name)}</b><br>${escapeHtml(s.stop.objective.text)}${where}`, { direction: "top", offset: [0, -12] });
                 m.on("click", () => onSelectRef.current(s.stop.id, ri));
+                if (canEmpty && !done && places > 1) emptyPopup(m, s.stop.id, s.point, s.stop.task.name, places);
                 m.addTo(g);
+                if (places > 1) join(s.stop.id, m);
             });
+            for (const list of groups.values()) {
+                const hl = (on: boolean) => list.forEach((l) => l.getElement()?.classList.toggle("alt-hl", on));
+                for (const l of list) if (l instanceof L.Marker) l.on("mouseover", () => hl(true)).on("mouseout", () => hl(false));
+            }
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [props.plan, sel, props.doneStops, props.targetStop, faintRoutes, activeExtents, mapGen]);
+    }, [props.plan, sel, props.doneStops, props.targetStop, faintRoutes, activeExtents, mapGen, canEmpty]);
 
     // ---- игрок ----
     // Без зависимости от зума: раньше слежение дёргало карту обратно после каждого приближения.
@@ -418,6 +488,10 @@ function MapView(props: Props) {
         g.clearLayers();
         const fix = props.fix;
         if (!fix) return;
+        // след прогона симулятора — под линией пути, чтобы было видно, куда реально водили игрока
+        if (props.simTrail && props.simTrail.length > 1) {
+            L.polyline(props.simTrail.map((p) => toLatLng(p)), { className: "sim-line", interactive: false }).addTo(g);
+        }
         if (props.guide && props.guide.length > 1) {
             L.polyline(props.guide.map(([x, z]) => toLatLng({ x, z })), { className: "guide-line", interactive: false }).addTo(g);
         }
@@ -428,17 +502,34 @@ function MapView(props: Props) {
             const b = m.latLngToLayerPoint(toLatLng({ x: fix.position.x + fix.forward.x * 10, z: fix.position.z + fix.forward.z * 10 }));
             angle = (Math.atan2(b.x - a.x, -(b.y - a.y)) * 180) / Math.PI;
         }
-        L.marker(toLatLng(fix.position), {
+        const settable = !!props.onPlace;
+        const mk = L.marker(toLatLng(fix.position), {
             icon: L.divIcon({
-                className: "player-pin" + (fix.forward ? "" : " no-dir"),
+                className: "player-pin" + (fix.forward ? "" : " no-dir") + (props.sim ? " sim" : "") + (settable ? " settable" : ""),
                 html: `<div style="transform: rotate(${angle}deg)"><svg viewBox="-20 -20 40 40" width="40" height="40"><path class="cone" d="M0 0 L-11 -18 A21 21 0 0 1 11 -18 Z"/><circle r="6"/></svg></div>`,
                 iconSize: [40, 40],
             }),
             zIndexOffset: 2000,
-            interactive: false,
+            interactive: settable,
+            draggable: settable,
         }).addTo(g);
+        // во время перетаскивания маркер ведёт сам Leaflet: в состояние пишем только в конце,
+        // иначе перерисовка слоя обрывает перетаскивание
+        if (settable) mk.on("dragend", () => props.onPlace?.(fromLatLng(mk.getLatLng())));
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [props.fix, props.guide, mapGen]);
+    }, [props.fix, props.guide, props.simTrail, props.sim, mapGen]);
+
+    // ---- симулятор: клик по карте ставит позицию игрока ----
+    useEffect(() => {
+        const m = lmap.current;
+        const put = props.onPlace;
+        if (!m || !put) return;
+        const onClick = (e: L.LeafletMouseEvent) => put(fromLatLng(e.latlng));
+        m.on("click", onClick);
+        return () => {
+            m.off("click", onClick);
+        };
+    }, [props.onPlace, mapGen]);
 
     // слежение — только когда пришла новая позиция
     useEffect(() => {

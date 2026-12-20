@@ -25,6 +25,8 @@ export interface PriceScan {
     display: { id: number; bounds: { x: number; y: number; width: number; height: number }; scaleFactor: number };
     /** Только автотесты (несобранная версия): кадр из картинки вместо захвата экрана. */
     testImage?: string;
+    /** Масштаб интерфейса на тестовой картинке (по умолчанию 1 — кусок «экрана» 1080p). */
+    testScale?: number;
 }
 export interface PriceResult {
     found: boolean;
@@ -94,9 +96,12 @@ export interface SherpaApi {
         set(patch: Partial<PriceSettings>): Promise<PriceState>;
         onState(cb: (s: PriceState) => void): Unsub;
         openDebug(): Promise<void>;
+        /** Показать пробную карточку посреди экрана (проверить, что она видна поверх игры). */
+        showTest(): Promise<void>;
+        onPreview(cb: () => void): Unsub;
         onScan(cb: (r: PriceScan) => void): Unsub;
         result(r: PriceResult): void;
-        debug(d: { png: string; text: string; box: unknown; item: string | null; score: number | null }): void;
+        debug(d: { png: string; text: string; ms?: Record<string, number>; box: unknown; item: string | null; score: number | null }): void;
     };
     update: {
         get(): Promise<UpdateState>;
@@ -126,9 +131,14 @@ export interface SherpaApi {
         onClosed(cb: () => void): Unsub;
     };
     data: { sync(modes?: string[]): Promise<number>; info(): Promise<{ lastSync: number | null; hasUserData: boolean }>; onProgress(cb: (m: string) => void): Unsub };
+    /** API-ключ tarkov-market: хранится зашифрованным в главном процессе, в окно не возвращается. null — удалить. */
+    tarkovMarket: {
+        info(): Promise<{ set: boolean; tail: string | null; canEncrypt: boolean; questsAt: string | null }>;
+        setKey(key: string | null): Promise<{ characters: { name: string; gameMode: string }[] }>;
+    };
 }
 
-export type OverlayAction = { type: "done" } | { type: "skip" } | { type: "stop" } | { type: "start"; raid: number } | { type: "dismiss" } | { type: "openMain" };
+export type OverlayAction = { type: "done" } | { type: "skip" } | { type: "empty" } | { type: "stop" } | { type: "start"; raid: number } | { type: "dismiss" } | { type: "openMain" };
 
 export const desktop: SherpaApi | undefined = (window as unknown as { sherpa?: SherpaApi }).sherpa;
 
