@@ -10,6 +10,12 @@ export default defineConfig({
     preview: { host: "127.0.0.1", port: 4173 },
     build: {
         // три страницы: главное окно, виджет поверх игры и карточка цены
-        rollupOptions: { input: { index: resolve(__dirname, "index.html"), overlay: resolve(__dirname, "overlay.html"), price: resolve(__dirname, "price.html") } },
+        rollupOptions: {
+            input: {
+                index: resolve(import.meta.dirname, "index.html"),
+                overlay: resolve(import.meta.dirname, "overlay.html"),
+                price: resolve(import.meta.dirname, "price.html"),
+            },
+        },
     },
 });
