@@ -23,6 +23,10 @@ for (const [name, levels, scale, x, y] of [
             keys.add(get("tiles"));
             assert.match(group, /class="floor\b/);
             assert.match(group, /id="plan-[^"]+" fill-rule="evenodd" d="M/);
+            assert.match(group, /id="walk-[^"]+" fill-rule="evenodd" d="M/);
+            if (/\/0[89]_|\/1[012]_/.test(get("tiles"))) {
+                assert.match(group, /class="rail" d="M-130 \d+V\d+M130 \d+V\d+"/);
+            }
             const [col, row, nx, ny, ts, z] = get("grid").split(" ").map(Number);
             const box = get("box").split(" ").map(Number);
             const [left, top, width, height] = get("focus").split(" ").map(Number);
@@ -30,7 +34,7 @@ for (const [name, levels, scale, x, y] of [
             assert.ok(left >= box[0] - .01 && top >= box[1] - .01);
             assert.ok(left + width <= box[0] + box[2] + .02 && top + height <= box[1] + box[3] + .02);
             if (get("tiles").includes("/12_officers_deck/")) {
-                assert.match(group, /<\/g>\s*<g class="stairs"[^>]+translate\(-13 406\)/);
+                assert.match(group, /<\/g>\s*<path class="rail"[^>]*\/>\s*<g class="stairs"[^>]+translate\(-13 406\)/);
             }
             const size = ts / 2 ** z;
             const expected = [col * size - x, row * size - y, nx * size, ny * size];

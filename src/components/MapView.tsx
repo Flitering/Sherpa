@@ -756,7 +756,9 @@ function MapView(props: Props) {
                 </div>
             )}
             <div className="map-credit">
-                {inside && !showHD ? "SVG Sherpa · основа " : "Карта "}{display.author ? <a href={display.authorLink} target="_blank" rel="noreferrer">{display.author}</a> : "tarkov.dev"} · данные tarkov.dev
+                {inside && !showHD ? "SHERPA · SVG" : (
+                    <>Карта {display.author ? <a href={display.authorLink} target="_blank" rel="noreferrer">{display.author}</a> : "tarkov.dev"} · данные tarkov.dev</>
+                )}
             </div>
         </div>
     );

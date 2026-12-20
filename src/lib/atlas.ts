@@ -25,7 +25,11 @@ export function readAtlas(source: string) {
         svg.append(style.cloneNode(true), group);
         group.removeAttribute("display");
         const encode = () => uri(new XMLSerializer().serializeToString(svg));
+        const walk = group.querySelector('path[id^="walk-"]');
+        if (!walk) throw Error("Нет контура проходимости");
+        walk.remove();
         const plan = encode();
+        group.querySelector('path[id^="plan-"]')!.setAttribute("d", walk.getAttribute("d")!);
         // Оставляем только фактическую площадь пола и штраф за крупное оборудование.
         // Декоративная кайма и маркировка не должны создавать мосты через стены.
         const equipment = group.querySelector(".equipment");

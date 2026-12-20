@@ -1,10 +1,12 @@
 """Build editable Sherpa SVG floor plans from the local tile masks prepared by stylemaps.
-Run from the repo root with Python, numpy and opencv-python-headless.
+Run from the repo root with Python, numpy, opencv-python-headless, shapely and svg.path.
 Only the resulting SVGs ship with the app. Geometry is in decimetres.
 """
 import json
 from pathlib import Path
 
+import shapely as sh
+from svg.path import parse_path, Move, Line, Close
 import cv2 as cv
 import numpy as np
 
@@ -13,10 +15,11 @@ OUT = ROOT / "src" / "maps"
 OUT.mkdir(exist_ok=True)
 INDEX = json.loads((ROOT / "public/maps/styled/index.json").read_text("utf8"))
 STYLE = """<style>
-  .building { fill:none; stroke:#13232e; stroke-width:6; stroke-linejoin:round }
+  .building { fill:none; stroke:#13232e; stroke-width:4; stroke-linejoin:round }
   .floor { fill:#788791; stroke:none; stroke-linejoin:round; fill-rule:evenodd }
   .equipment { fill:#304251; stroke:#1b2e3d; stroke-width:1; stroke-linejoin:round; fill-rule:evenodd }
-  .wall { fill:none; stroke:#253342; stroke-width:3.5; stroke-linejoin:round }
+  .wall { fill:none; stroke:#213443; stroke-width:2.8; stroke-linejoin:round }
+  .rail { fill:none; stroke:#819ba9; stroke-width:1.8; stroke-linecap:round }
   .steel { fill:#c2cdd1; stroke:#53616f; stroke-width:1; fill-rule:evenodd }
   .marking { fill:none; stroke:#deecea; stroke-width:1.6 }
   .stairs { fill:#eabc70; stroke:#493e31; stroke-width:1.6; stroke-linejoin:round }
@@ -28,6 +31,129 @@ STYLE = """<style>
   .deck { fill:#698996 }
   .maze { fill:#8c8c86 }
 </style>"""
+
+
+def validate_rings(paths):
+    """Resolve crossed outlines from corner fitting using SVG even-odd parity."""
+    rings = []
+    for path in paths:
+        pts = []
+        for cmd in parse_path(path):
+            steps = 1 if isinstance(cmd, (Move, Line, Close)) else 12
+            for i in range(1, steps + 1):
+                p = cmd.point(i / steps)
+                pts.append((p.real, p.imag))
+        shape = sh.Polygon(pts)
+        rings.append(shape)
+    if all(r.is_valid for r in rings) and not any(
+            a.overlaps(b) for i, a in enumerate(rings) for b in rings[:i]):
+        return paths
+
+    def polygons(shape):
+        if isinstance(shape, sh.Polygon):
+            if shape.area >= 8:
+                yield shape
+        elif hasattr(shape, 'geoms'):
+            for child in shape.geoms:
+                yield from polygons(child)
+
+    region = sh.Polygon()
+    for ring in rings:
+        for poly in polygons(sh.make_valid(ring)):
+            region = region.symmetric_difference(poly)
+    region = sh.set_precision(region, .1).simplify(.15)
+    result = []
+    for poly in polygons(region):
+        for loop in [poly.exterior, *poly.interiors]:
+            if sh.Polygon(loop).area < 8:
+                continue
+            x, y = loop.coords[0]
+            d = f"M{x:g} {y:g}"
+            for a, b in loop.coords[1:-1]:
+                d += f"H{a:g}" if y == b else f"V{b:g}" if x == a else f"L{a:g} {b:g}"
+                x, y = a, b
+            result.append(d + "Z")
+    return result
+
+
+
+def drafted_ring(points):
+    """Square architectural corners. Only ease shallow turns along curved walls."""
+    p = points.astype(np.float64)
+    for axis in (0, 1):
+        delta = abs(np.roll(p, -1, axis=0) - p)
+        straight = (delta[:, axis] < 1.65) & (delta[:, 1-axis] > 2.5 * delta[:, axis])
+        # Anchor consecutive, almost parallel segments on one shared coordinate.
+        for i in np.flatnonzero(straight & ~np.roll(straight, 1)):
+            run = [i]
+            while straight[run[-1]]:
+                run.append((run[-1] + 1) % len(p))
+            values = p[run, axis]
+            if np.ptp(values) < 2.5:
+                p[run, axis] = np.median(values)
+    p = np.rint(p)
+    p = p[np.any(p != np.roll(p, 1, axis=0), axis=1)]
+    if len(p) < 3:
+        return ""
+    v = p - np.roll(p, 1, axis=0)
+    v /= np.linalg.norm(v, axis=1)[:, None]
+    dot = (v * np.roll(v, -1, axis=0)).sum(axis=1)
+    p = p[dot < .999]
+    dot = dot[dot < .999]
+    if len(p) < 3:
+        return ""
+    start = int(dot.argmin())
+    p, dot = np.roll(p, -start, axis=0), np.roll(dot, -start)
+    pair = lambda a: f"{a[0]:g} {a[1]:g}"
+    d = "M" + pair(p[0])
+    prev = p[0]
+    for i in range(1, len(p)):
+        corner = p[i]
+        after = p[(i + 1) % len(p)]
+        bend = dot[i] > .78 and (dot[i - 1] > .78 or dot[(i + 1) % len(p)] > .78)
+        a = (corner + p[i-1]) / 2 if bend else corner
+        if not np.array_equal(a, prev):
+            d += f"H{a[0]:g}" if a[1] == prev[1] else f"V{a[1]:g}" if a[0] == prev[0] else "L" + pair(a)
+        if bend:
+            a = (corner + after) / 2
+            d += "Q" + pair(corner) + " " + pair(a)
+        prev = a
+    return d + "Z"
+
+
+def drawing(mask, origin, scale, layer):
+    # Small bolts and rail posts are photographic details, not separate rooms.
+    radius = max(1, round(1.35 / scale[0]))
+    kernel = np.ones((2 * radius + 1, 2 * radius + 1), np.uint8)
+    floor = cv.morphologyEx(mask, cv.MORPH_OPEN, kernel)
+    rails = ""
+    if layer[:2] in {"08", "09", "10", "11", "12"}:
+        # Both external railings are straight runs, interrupted by cabin walls.
+        u = np.abs(origin[0] + (np.arange(mask.shape[1]) + .5) * scale[0])
+        v = origin[1] + (np.arange(mask.shape[0]) + .5) * scale[1]
+        band = (v >= 204) & (v < 505)
+        posts = mask[np.ix_(band, (u >= 129) & (u < 136))].any(axis=1)
+        if posts.any():
+            a, b = np.rint(v[band][posts][[0, -1]]).astype(int)
+            floor[np.ix_(band, (u > 127) & (u < 138))] = 0
+            rails = f'M-130 {a}V{b}M130 {a}V{b}'
+    paths = []
+    for c in cv.findContours(floor, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE)[0]:
+        area = cv.contourArea(c) * scale.prod()
+        if area < 22:
+            continue
+        p = (c[:, 0].astype(np.float32) + .5) * scale + origin
+        (x, y), r = cv.minEnclosingCircle(p)
+        if r >= 7 and area > .925 * np.pi * r**2:
+            x, y, r = round(x), round(y), round(r)
+            paths.append(f"M{x-r} {y}a{r} {r} 0 1 0 {2*r} 0a{r} {r} 0 1 0 {-2*r} 0Z")
+            continue
+        poly = cv.approxPolyDP(p, 1.25, True)[:, 0]
+        ring = drafted_ring(poly)
+        if ring:
+            paths.append(ring)
+    return "\n      ".join(validate_rings(paths)), rails
+
 
 
 def contours(mask, origin, scale, minimum, tolerance, rectangular=False):
@@ -51,8 +177,11 @@ def contours(mask, origin, scale, minimum, tolerance, rectangular=False):
             w, h = rect[1]
             if min(w, h) < 3 or max(w, h) > 120:
                 continue
-            if area > w * h * .65:
-                points = cv.boxPoints(rect)
+            if area < w * h * .48 or min(w, h) < 5:
+                continue
+            centre, dims, angle = rect
+            nearest = round(angle / 45) * 45
+            points = cv.boxPoints((centre, dims, nearest if abs(nearest - angle) < 12 else angle))
         points = np.rint(points * (1 if rectangular else 10)).astype(int)
         if not rectangular:
             points = [[format(v / 10, ".1f").removesuffix(".0") for v in point] for point in points]
@@ -202,9 +331,11 @@ def floor(key, url, info, default, scale, offset):
     yield f'  <g id="{name}" data-tiles="{url}" data-grid="{grid}" data-box="{frame}" data-focus="{focus}"{visible}>'
     green = image[:, :, 1]
     # Remove isolated specks; do not dilate the floor across wall gaps.
-    rings = contours(solid, origin, pixel, 8, .36)
+    walk = contours(solid, origin, pixel, 8, .36)
+    rings, rails = drawing(solid, origin, pixel, layer)
     extra = {"Lab": "", "Icebreaker": " deck", "Labyrinth": " maze"}[key]
     yield f'    <defs><path id="plan-{layer}" fill-rule="evenodd" d="{rings}"/>'
+    yield f'      <path id="walk-{layer}" fill-rule="evenodd" d="{walk}"/>'
     yield f'      <clipPath id="inside-{layer}"><use href="#plan-{layer}" clip-rule="evenodd"/></clipPath></defs>'
     yield f'    <use class="building" href="#plan-{layer}"/>'
     yield f'    <use class="floor{extra}" href="#plan-{layer}"/>'
@@ -225,7 +356,7 @@ def floor(key, url, info, default, scale, offset):
     yield '      </g>'
     radius = max(1, round(2.0 / pixel[0]))
     kernel = cv.getStructuringElement(cv.MORPH_RECT, (radius, radius))
-    for cls, sample, area in [("equipment", green < 59, 30), ("steel", green > 175, 27)]:
+    for cls, sample, area in [("equipment", green < 59, 65), ("steel", green > 175, 58)]:
         mask = cv.erode(solid, kernel, iterations=3) & sample.astype(np.uint8)
         mask = cv.morphologyEx(mask, cv.MORPH_CLOSE, kernel)
         mask = cv.morphologyEx(mask, cv.MORPH_OPEN, kernel)
@@ -236,6 +367,8 @@ def floor(key, url, info, default, scale, offset):
     for mark in landmarks(key, layer):
         yield "      " + mark
     yield '    </g>'
+    if rails:
+        yield f'    <path class="rail" d="{rails}"/>'
     # On the officers' deck the flight is visible through a stair opening.
     # Its symbol lies over the void and must not extend the walkable polygon.
     if key == "Icebreaker" and layer.startswith("12_"):
@@ -247,10 +380,9 @@ def build(key, slug, scale, offset, view, default, count):
     entries = sorted((url, v) for url, v in INDEX.items() if f"/maps/{slug}/" in url)
     if len(entries) != count:
         raise ValueError(f"{key}: expected {count} floor masks, found {len(entries)}")
-    source = "TarkovBOT.eu via Tarkov.dev" if key == "Icebreaker" else "Tarkov.dev"
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{view}">',
              f'  <title>Sherpa · {key}</title>',
-             f'  <desc>Vector plan by Sherpa. Floor outlines derived from {source} map tiles. 10 units per metre.</desc>', STYLE]
+             f'  <desc>Sherpa · 10 units per metre.</desc>', STYLE]
     for url, entry in entries:
         parts.extend(floor(key, url, entry, f"/{default}/" in url, scale, np.array(offset)))
     parts.append('</svg>')
