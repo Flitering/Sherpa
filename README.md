@@ -93,15 +93,6 @@ npm run desktop:dev
 | `npm run sync -- pve` | Обновить только данные PvE |
 
 <details>
-<summary>Как обновить список актуальных квестов</summary>
-
-Команда `npm run sync:quests` обновляет `scripts/market-quests.json` через [API Tarkov Market](https://tarkov-market.com/ru/dev/api). Для этого нужен ключ PRO-аккаунта в переменной окружения `TARKOV_MARKET_KEY` или в локальном файле `.tarkov-market-key`.
-
-Затем выполни `npm run sync`. Скрипт сверит задания со списком, отфильтрует удалённые квесты и добавит недостающие сюжетные главы.
-
-</details>
-
-<details>
 <summary>Где искать код и как проверить маршрут без игры</summary>
 
 | Часть проекта | Файлы и каталоги |
@@ -120,6 +111,5 @@ npm run desktop:dev
 ## Источники и лицензии
 
 - [tarkov.dev](https://tarkov.dev) (the-hideout) предоставляет данные о квестах, предметах, ценах и картах.
-- [Tarkov Market](https://tarkov-market.com) предоставляет список актуальных квестов и сюжетных глав.
 - [SVG-карты](https://github.com/the-hideout/tarkov-dev-svg-maps) созданы Shebuka и другими участниками проекта. Лицензия [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) требует указания авторства, некоммерческого использования и распространения производных работ на тех же условиях. Карты загружаются при выполнении `npm run sync`.
 - Escape from Tarkov является товарным знаком Battlestate Games.
