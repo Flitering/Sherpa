@@ -112,6 +112,8 @@ export interface MapDisplay {
 }
 
 export interface MapLabel {
+    top?: number;
+    bottom?: number;
     x: number;
     z: number;
     text: string;

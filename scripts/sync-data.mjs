@@ -181,6 +181,8 @@ async function loadMapConfigs() {
                 x: l.position[0],
                 z: l.position[1],
                 text: l.text,
+                top: l.top,
+                bottom: l.bottom,
                 rotation: l.rotation ?? 0,
                 size: l.size ?? 100,
             })),

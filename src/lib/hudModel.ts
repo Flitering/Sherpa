@@ -7,13 +7,13 @@ import { relativeBearing, type PlayerFix } from "./navigator";
 import { OBJECTIVE_LABEL } from "./quests";
 import { layerRu, type DetailRoute } from "./navdetail";
 import { fmtMin, type Raid } from "./raids";
+import { floorIndex, indoor, LEVEL_RU } from "./indoor";
 
 const LOOKAHEAD_M = 20;
 const FLOOR_M = 3.2;
 
-/** Точка на пути в LOOKAHEAD_M метрах от начала — туда и показывает стрелка. */
-function lookahead(points: [number, number][]): { x: number; z: number } {
-    let left = LOOKAHEAD_M;
+/** В тесных коридорах смотрим ближе, чтобы не пропустить поворот. */
+function lookahead(points: [number, number][], left: number): { x: number; z: number } {
     for (let i = 1; i < points.length; i++) {
         const [x0, z0] = points[i - 1];
         const [x1, z1] = points[i];
@@ -106,7 +106,8 @@ export function computeHud(inp: HudInput): HudModel {
     let floorText = "";
     if (fix && goal) {
         // по реальному пути — к ближайшему повороту, иначе напрямик
-        const aim = guide && guide.points.length > 1 ? { ...lookahead(guide.points), y: goal.y } : goal;
+        const inside = indoor(map.display);
+        const aim = guide && guide.points.length > 1 ? { ...lookahead(guide.points, inside ? 4 : LOOKAHEAD_M), y: goal.y } : goal;
         distance = guide ? guide.length : Math.hypot(goal.x - fix.position.x, goal.z - fix.position.z);
         const rel = relativeBearing(fix, aim);
         if (rel !== undefined) {
@@ -119,7 +120,15 @@ export function computeHud(inp: HudInput): HudModel {
             turnText = "по карте";
         }
         const dy = goal.y - fix.position.y;
-        if (Math.abs(dy) > FLOOR_M * 0.8) {
+        if (inside) {
+            const destination = floorIndex(map.display, goal);
+            if (destination !== floorIndex(map.display, fix.position)) {
+                const name = map.display.layers[destination]?.name;
+                const label = name ? LEVEL_RU[name] ?? name : map.key === "icebreaker" ? "Лазарет" : "1 этаж";
+                floorText = (dy > 0 ? "▲ " : "▼ ") + label;
+                turnText = "направление к цели";
+            }
+        } else if (Math.abs(dy) > FLOOR_M * 0.8) {
             const floors = Math.max(1, Math.round(Math.abs(dy) / FLOOR_M));
             floorText = `${dy > 0 ? "▲ выше" : "▼ ниже"} на ${floors} эт.`;
         }

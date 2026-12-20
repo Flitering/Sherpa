@@ -42,8 +42,11 @@ export async function styleMaps(o) {
             const jobs = [{ name: "main", tpl: d.tilePath }, ...d.layers.filter((l) => l.tilePath).map((l, i) => ({ name: `l${i}`, tpl: l.tilePath }))];
             for (const job of jobs) {
                 const file = `${m.key}-${job.name}.webp`;
-                if (!o.force && index[job.tpl]?.file === `maps/styled/${file}` && (await exists(path.join(o.outDir, file)))) continue;
-                if (!o.force && seed[job.tpl]) {
+                // У Лаборатории тайл 256 px занимает 175 единиц проекции.
+                // Старые сборки накладывали соседние тайлы друг на друга.
+                const valid = (e) => e && (e.ts === 256 || e.scaled);
+                if (!o.force && valid(index[job.tpl]) && (await exists(path.join(o.outDir, path.basename(index[job.tpl].file))))) continue;
+                if (!o.force && valid(seed[job.tpl])) {
                     const buf = await fs.readFile(path.join(o.seedDir, path.basename(seed[job.tpl].file))).catch(() => null);
                     if (buf) {
                         await fs.writeFile(path.join(o.outDir, file), buf);
@@ -59,7 +62,7 @@ export async function styleMaps(o) {
                         continue;
                     }
                     await fs.writeFile(path.join(o.outDir, file), Buffer.from(meta.webp, "base64"));
-                    index[job.tpl] = { file: `maps/styled/${file}`, z: meta.z, x0: meta.x0, y0: meta.y0, nx: meta.nx, ny: meta.ny, ts: d.tileSize ?? 256 };
+                    index[job.tpl] = { file: `maps/styled/${file}`, z: meta.z, x0: meta.x0, y0: meta.y0, nx: meta.nx, ny: meta.ny, ts: d.tileSize ?? 256, scaled: true };
                     await fs.writeFile(indexFile, JSON.stringify(index, null, 1));
                     log(`  схема ${m.name}${job.name === "main" ? "" : ` (${d.layers.find((l) => l.tilePath === job.tpl)?.name})`}: ${meta.w}×${meta.h}`);
                 } catch (e) {
@@ -141,7 +144,7 @@ async function styleOne(win, fetchFn, tpl, ts, minZoom, maxZoom) {
         await win.webContents.executeJavaScript(`(async () => {
             for (const t of ${JSON.stringify(got)}) {
                 const im = new Image(); im.src = "data:image/png;base64," + t.b64; await im.decode();
-                window.cg.drawImage(im, (t.x - ${x0}) * ${ts}, (t.y - ${y0}) * ${ts});
+                window.cg.drawImage(im, (t.x - ${x0}) * ${ts}, (t.y - ${y0}) * ${ts}, ${ts}, ${ts});
             }
             return true;
         })()`);

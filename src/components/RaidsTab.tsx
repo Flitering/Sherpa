@@ -78,7 +78,9 @@ export default function RaidsTab(p: Props) {
                     </button>
                 </div>
             </div>
-            <div className={"routes-state " + p.routesState}>{ROUTES_TEXT[p.routesState]}</div>
+            <div className={"routes-state " + p.routesState}>{p.routesState === "real" && !p.map.display.svgPath
+                ? "Примерный путь по плану этажа. Пунктир показывает направление без расчёта проходов."
+                : ROUTES_TEXT[p.routesState]}</div>
 
             <div className="exits">
                 <button className="exits-head" onClick={() => setExitsOpen(!exitsOpen)}>

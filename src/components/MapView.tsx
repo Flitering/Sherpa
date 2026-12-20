@@ -12,6 +12,8 @@ import { heatmapFor } from "../lib/heatmap";
 import { classifyHazards, type HazardClasses } from "../lib/hazards";
 import { loadStyled, styledBounds, styledUrl, type StyledEntry } from "../lib/styledMaps";
 import { safeColor } from "../lib/store";
+import { floorIndex, indoor, labLabel, LEVEL_RU } from "../lib/indoor";
+import "./indoor.css";
 
 export interface MapFocus {
     position: Vec3;
@@ -62,6 +64,7 @@ export default memo(MapView);
 function MapView(props: Props) {
     const { map: gameMap } = props;
     const display = gameMap.display;
+    const inside = indoor(display);
     const el = useRef<HTMLDivElement>(null);
     const lmap = useRef<L.Map>();
     const layers = useRef<Record<"labels" | "hazards" | "extracts" | "other" | "raids" | "player", L.LayerGroup>>({} as never);
@@ -72,11 +75,19 @@ function MapView(props: Props) {
     const [level, setLevel] = useState(-1);
     const [svgReady, setSvgReady] = useState(0);
     const [zoom, setZoom] = useState(0);
+    const [detailMode, setDetailMode] = useState<"auto" | "plan" | "hd">("auto");
+    const [tileError, setTileError] = useState(false);
     const hasBoth = !!display.svgPath && !!display.tilePath;
     const [style, setStyle] = useState<"svg" | "tile">("svg");
     const useTile = !!display.tilePath && (!display.svgPath || style === "tile");
 
     const levels: MapLayer[] = useMemo(() => display.layers.filter((l) => l.svgLayer || l.tilePath), [display]);
+    const decks = useMemo(() => levels.map((l, i) => ({
+        id: l.tilePath === display.tilePath ? -1 : i, name: LEVEL_RU[l.name] ?? l.name, y: l.extents?.[0]?.height[0] ?? 0,
+    })).sort((a, b) => a.y - b.y), [levels, display]);
+    const deck = decks.findIndex(d => d.id === level);
+    const floorUrl = levels[level]?.tilePath ?? display.tilePath;
+    const showHD = inside && (detailMode === "hd" || (detailMode === "auto" && zoom >= 4));
     const activeExtents: LayerExtent[] | undefined = useMemo(() => {
         if (level >= 0) return levels[level]?.extents;
         return display.heightRange ? [{ height: display.heightRange }] : undefined;
@@ -97,6 +108,7 @@ function MapView(props: Props) {
         });
         lmap.current = m;
         setLevel(-1);
+        setDetailMode("auto");
 
         let cancelled = false;
         if (useTile && display.tilePath) {
@@ -139,7 +151,14 @@ function MapView(props: Props) {
                 })
                 .catch(() => !cancelled && el.current?.classList.add("no-basemap"));
         }
-        m.fitBounds(bounds);
+        if (inside) {
+            m.fitBounds(bounds, { paddingTopLeft: [12, 42], paddingBottomRight: [12, 46] });
+            if (display.key === "icebreaker") {
+                // Границы исходного слоя включают пустое поле перед носом.
+                m.fitBounds(toBounds([[-18, -20], [18, 49]]), { paddingTopLeft: [16, 54], paddingBottomRight: [16, 80] });
+            }
+            L.control.scale({ imperial: false, position: "bottomright", maxWidth: 92 }).addTo(m);
+        } else m.fitBounds(bounds);
         for (const k of ["hazards", "labels", "extracts", "other", "raids", "player"] as const) layers.current[k] = L.layerGroup().addTo(m);
         detailLayer.current = L.layerGroup().addTo(m);
         setMapGen((n) => n + 1);
@@ -179,15 +198,53 @@ function MapView(props: Props) {
         if (tile && display.tilePath) tile.setUrl(layer?.tilePath ?? display.tilePath);
         if (styled && styledIdx) {
             const e = styledIdx[layer?.tilePath ?? display.tilePath!];
+            styled.setOpacity(e ? 1 : 0);
             if (e) {
+                if (tile) tile.setOpacity(0);
                 styled.setUrl(styledUrl(e));
                 styled.setBounds(styledBounds(display, e));
+            } else if (layer?.tilePath && lmap.current) {
+                if (tile) tile.setOpacity(1);
+                else base.current.tile = L.tileLayer(layer.tilePath, {
+                    tileSize: display.tileSize ?? 256, maxNativeZoom: display.maxZoom, maxZoom: Math.max(7, display.maxZoom),
+                    bounds: toBounds(display.bounds),
+                }).addTo(lmap.current).bringToBack();
             }
         }
     }, [level, svgReady, display, levels, useTile]);
 
+    // Подгружаем только видимую область. При потере сети под ней остаётся
+    // локальный план. Дополнительный уровень детализации для экранов HiDPI.
+    useEffect(() => {
+        const m = lmap.current;
+        setTileError(false);
+        if (!m || !showHD || !floorUrl || !base.current.styled || !base.current.styledIdx?.[floorUrl]) return;
+        const extra = (display.tileSize ?? 256) === 256 && window.devicePixelRatio > 1 ? 1 : 0;
+        const tiles = L.tileLayer(floorUrl, {
+            className: "indoor-tiles", pane: "overlayPane", zIndex: 2,
+            tileSize: (display.tileSize ?? 256) / 2 ** extra, zoomOffset: extra,
+            maxNativeZoom: display.maxZoom - extra, maxZoom: Math.max(7, display.maxZoom),
+            minNativeZoom: display.minZoom - extra, keepBuffer: 1, updateWhenIdle: true,
+            bounds: styledBounds(display, base.current.styledIdx[floorUrl]), noWrap: true,
+        });
+        // За пределами корпуса остаются пустые тайлы с ответом 404.
+        // На их месте всегда видна локальная схема.
+        const loaded = () => {
+            const images = tiles.getContainer()?.querySelectorAll<HTMLImageElement>("img.leaflet-tile");
+            setTileError(!!images?.length && !Array.from(images).some(img => img.naturalWidth > 0));
+        };
+        tiles.on("load", loaded).addTo(m);
+        return () => {
+            tiles.off("load", loaded);
+            tiles.remove();
+        };
+    }, [mapGen, svgReady, display, showHD, floorUrl]);
+
     // ---- метки: отдельные слои, каждый перерисовывается только при своих изменениях ----
-    const lvl = (p: Vec3, top?: number, bottom?: number) => (onLevel(p, activeExtents, top, bottom) ? "" : " off-level");
+    const lvl = (p: Vec3, top?: number, bottom?: number) => {
+        if (inside && top === undefined && bottom === undefined) return floorIndex(display, p) === level ? "" : " off-level";
+        return onLevel(p, activeExtents, top, bottom) ? "" : " off-level";
+    };
     const onSelectRef = useRef(props.onSelectStop);
     onSelectRef.current = props.onSelectStop;
     const onTakeRef = useRef(props.onTakeTask);
@@ -232,6 +289,7 @@ function MapView(props: Props) {
         // крупные подписи первыми: при наложении остаются они
         for (const l of [...display.labels].sort((a, b) => b.size - a.size)) {
             if (l.size < labelMin) continue;
+            if (inside && display.key === "the-lab" && !labLabel(l, levels[level]?.name)) continue;
             L.marker(toLatLng(l), {
                 icon: L.divIcon({
                     className: "map-label" + (l.size >= 60 ? " big" : ""),
@@ -243,7 +301,7 @@ function MapView(props: Props) {
             }).addTo(g);
         }
         requestAnimationFrame(declutterLabels);
-    }, [props.showLabels, labelMin, display, mapGen]);
+    }, [props.showLabels, labelMin, display, mapGen, inside, levels, level]);
 
     /** Прячет подписи, которые налезают на уже показанные (порядок — по важности). */
     function declutterLabels() {
@@ -333,7 +391,7 @@ function MapView(props: Props) {
             const chosen = chosenExtract === e.name;
             const off = props.availableExtracts && !props.availableExtracts.has(e.name);
             const cond = e.paid ? " · платный" : e.needsSwitch ? " · нужен рубильник" : "";
-            L.marker(toLatLng(e.position), {
+            const marker = L.marker(toLatLng(e.position), {
                 icon: L.divIcon({
                     className: "extract" + (e.faction === "shared" ? " shared" : "") + (chosen ? " chosen" : "") + (off ? " unavailable" : "") + lvl(e.position),
                     html: chosen ? "EXIT" : "▲",
@@ -344,6 +402,11 @@ function MapView(props: Props) {
             })
                 .bindTooltip(`Выход: ${escapeHtml(e.name)}${e.faction === "shared" ? " (общий)" : ""}${cond}${off ? " — недоступен в этом рейде" : ""}`, { direction: "top" })
                 .addTo(g);
+            if (inside && !off && !lvl(e.position) && (!props.plan.raids.length || chosen || zoom >= 4)) {
+                marker.unbindTooltip().bindTooltip(escapeHtml(e.name + cond), {
+                    permanent: true, direction: "auto", offset: [10, 0], className: "indoor-exit",
+                });
+            }
         }
         for (const t of gameMap.transits) {
             L.marker(toLatLng(t.position), {
@@ -354,7 +417,7 @@ function MapView(props: Props) {
                 .addTo(g);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [props.showExtracts, props.availableExtracts, chosenExtract, gameMap, activeExtents, mapGen]);
+    }, [props.showExtracts, props.availableExtracts, chosenExtract, gameMap, activeExtents, mapGen, inside, props.plan.raids.length, zoom]);
 
     // невзятые квесты
     useEffect(() => {
@@ -434,7 +497,13 @@ function MapView(props: Props) {
             });
             if (raid.legs?.length) {
                 const lines = raid.legs.map((leg) => leg.map(([x, z]) => toLatLng({ x, z })));
-                L.polyline(lines, { color, className: "route-line real" + dim + faint, interactive: false }).addTo(g);
+                if (inside) {
+                    const stops = [...(raid.spawn ? [raid.spawn] : []), ...raid.steps.map(s => s.point), ...(raid.extract ? [raid.extract.position] : [])];
+                    lines.forEach((line, k) => {
+                        if (stops[k] && stops[k + 1] && floorIndex(display, stops[k]) !== level && floorIndex(display, stops[k + 1]) !== level) return;
+                        L.polyline(line, { color, className: "route-line" + (raid.approximate?.[k] ? "" : " real") + dim + faint, interactive: false }).addTo(g);
+                    });
+                } else L.polyline(lines, { color, className: "route-line real" + dim + faint, interactive: false }).addTo(g);
             } else {
                 const line: L.LatLngTuple[] = [];
                 if (raid.spawn) line.push(toLatLng(raid.spawn));
@@ -462,7 +531,9 @@ function MapView(props: Props) {
                     icon: L.divIcon({ className: cls, html: `<span style="--rc:${color}">${done ? "✓" : label}</span>${many}<em>${who}</em>`, iconSize: [26, 26] }),
                     zIndexOffset: dim ? 0 : 1000,
                 });
-                const where =
+                const destination = floorIndex(display, s.point);
+                const floorName = destination === -1 && display.key === "the-lab" ? "1 этаж" : decks.find(d => d.id === destination)?.name;
+                const where = (inside && floorName ? `<br><b>${escapeHtml(floorName)}</b>` : "") +
                     (places > 1 ? `<br><span class="muted">Одно из ${places} возможных мест (связаны пунктиром) — ближайшее по маршруту</span>` : "") +
                     (pt?.approx ? `<br><span class="muted">место по карте вики, примерно ±10 м</span>` : "");
                 m.bindTooltip(`<b>${escapeHtml(s.stop.task.name)}</b><br>${escapeHtml(s.stop.objective.text)}${where}`, { direction: "top", offset: [0, -12] });
@@ -538,6 +609,7 @@ function MapView(props: Props) {
         if (!m || !fix || !props.follow) return;
         // позиция с другой карты (старый скриншот) — не уводим вид за край
         if (!toBounds(display.bounds).pad(0.1).contains(toLatLng(fix.position))) return;
+        if (inside) setLevel(floorIndex(display, fix.position));
         m.setView(toLatLng(fix.position), Math.max(m.getZoom(), display.minZoom + 2), { animate: true });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [props.fix?.time, props.follow]);
@@ -592,14 +664,38 @@ function MapView(props: Props) {
         const f = props.focus;
         if (!f || !lmap.current || f.seq === focusSeq.current || f.mapKey !== gameMap.key) return;
         focusSeq.current = f.seq;
+        if (inside) setLevel(floorIndex(display, f.position));
         lmap.current.flyTo(toLatLng(f.position), Math.max(lmap.current.getZoom(), display.maxZoom - 1), { duration: 0.6 });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [props.focus, gameMap.key]);
 
     return (
-        <div className="map-wrap">
+        <div className={inside ? "map-wrap indoor-map" : "map-wrap"}>
             <div ref={el} className="leaflet-host" key={gameMap.key + style} />
-            {levels.length > 0 && (
+            {inside && <div className="indoor-panel">
+                <div className="indoor-title">{gameMap.name}</div>
+                {display.key === "icebreaker" ? <div className="deck">
+                    <button title="Палубой ниже" disabled={deck <= 0} onClick={() => setLevel(decks[deck - 1].id)}>↓</button>
+                    <select aria-label="Палуба" value={level} onChange={e => setLevel(Number(e.target.value))}>
+                        {decks.map((d, i) => <option key={d.id} value={d.id}>{String(i).padStart(2, "0")} · {d.name}</option>)}
+                    </select>
+                    <button title="Палубой выше" disabled={deck < 0 || deck >= decks.length - 1} onClick={() => setLevel(decks[deck + 1].id)}>↑</button>
+                </div> : levels.length ? <div className="deck">
+                    {[...decks, { id: -1, name: "1 этаж", y: 0 }].sort((a, b) => a.y - b.y).map(d =>
+                        <button key={d.id} aria-pressed={level === d.id} onClick={() => setLevel(d.id)}>{d.name}</button>)}
+                </div> : null}
+                <div className="deck">
+                    <select aria-label="Детализация карты" className="detail-mode" value={detailMode}
+                        onChange={e => setDetailMode(e.target.value as typeof detailMode)}
+                        title="Авто: при приближении загружается детальная карта с Tarkov.dev. Схема доступна без сети.">
+                        <option value="auto">Авто{showHD ? " · HD" : ""}</option>
+                        <option value="plan">Схема</option>
+                        <option value="hd">HD</option>
+                    </select>
+                </div>
+                {tileError && <span className="tile-note">HD недоступна. Показана локальная схема.</span>}
+            </div>}
+            {levels.length > 0 && !inside && (
                 <div className="levels">
                     <button className={level === -1 ? "on" : ""} onClick={() => setLevel(-1)}>
                         Основной
@@ -651,32 +747,3 @@ function ensureHatch(m: L.Map | undefined) {
 function escapeHtml(s: string) {
     return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
-
-const LEVEL_RU: Record<string, string> = {
-    "2nd Floor": "2 этаж",
-    "3rd Floor": "3 этаж",
-    "4th Floor": "4 этаж",
-    "5th Floor": "5 этаж",
-    Underground: "Подвал",
-    Tunnels: "Тоннели",
-    Bunkers: "Бункеры",
-    Garage: "Гараж",
-    "Second Level": "2 уровень",
-    Technical: "Техэтаж",
-    Infirmary: "Лазарет",
-    Helipad: "Вертолётная",
-    "Gym/Canteen": "Спортзал/Столовая",
-    "Accommodation (lower)": "Каюты (низ)",
-    "Accommodation (mid)": "Каюты (сред.)",
-    "Accommodation (upper)": "Каюты (верх)",
-    "Officers' Deck": "Палуба офицеров",
-    "Stairs (blocked)": "Лестница (закрыта)",
-    Bridge: "Мостик",
-    "Bridge Roof": "Крыша мостика",
-    "Control Room": "Пункт управления",
-    "Engine Room": "Машинное отделение",
-    "Engine Room (upper)": "Машинное (верх)",
-    "Fuel Pumps (lower)": "Топливные насосы (низ)",
-    "Fuel Pumps": "Топливные насосы",
-    "Storage/Security": "Склад/Охрана",
-};

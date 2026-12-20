@@ -2,6 +2,9 @@ import { dataUrl } from "./desktop";
 import { useEffect, useState } from "react";
 import type { GameMap } from "../types";
 import { buildNavGrid, PathService } from "./navgrid";
+import { indoor } from "./indoor";
+import { IndoorRoutes } from "./indoorRoutes";
+import { loadStyled } from "./styledMaps";
 
 const svgCache = new Map<string, Promise<string>>();
 
@@ -21,25 +24,28 @@ export function loadSvgText(path: string): Promise<string> {
 
 export type NavStatus = "none" | "loading" | "ready" | "error";
 
-/** Сетка проходимости и сервис путей для карты. Карты без SVG (только тайлы) — status "none". */
+/** Сервис путей по SVG или по локальным планам помещений. */
 export function useNavGrid(map: GameMap | undefined) {
-    const [svc, setSvc] = useState<PathService | null>(null);
+    const [svc, setSvc] = useState<PathService | IndoorRoutes | null>(null);
     const [status, setStatus] = useState<NavStatus>("none");
 
     useEffect(() => {
         setSvc(null);
-        if (!map?.display.svgPath) {
+        if (!map || (!map.display.svgPath && !indoor(map.display))) {
             setStatus("none");
             return;
         }
         setStatus("loading");
         let cancelled = false;
-        let created: PathService | null = null;
-        loadSvgText(map.display.svgPath)
-            .then((text) => buildNavGrid(map, text))
-            .then((grid) => {
-                if (cancelled) return;
-                created = new PathService(grid);
+        let created: PathService | IndoorRoutes | null = null;
+        const service = map.display.svgPath
+            ? loadSvgText(map.display.svgPath).then(text => buildNavGrid(map, text)).then(grid => new PathService(grid))
+            : loadStyled().then(index => index[map.display.tilePath!] ? new IndoorRoutes(map, index) : null);
+        service
+            .then(result => {
+                if (cancelled) return result?.dispose();
+                if (!result) return setStatus("none");
+                created = result;
                 setSvc(created);
                 setStatus("ready");
             })

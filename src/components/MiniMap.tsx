@@ -3,6 +3,7 @@ import L from "leaflet";
 import type { MapDisplay } from "../types";
 import { makeCRS, toBounds } from "../lib/crs";
 import { loadSvgText } from "../lib/useNavGrid";
+import { floorPath } from "../lib/indoor";
 import { loadStyled, styledBounds, styledUrl } from "../lib/styledMaps";
 import type { HudPoint } from "../lib/hudModel";
 
@@ -29,7 +30,7 @@ interface Base {
 const baseCache = new Map<string, Promise<Base>>();
 
 /** Подложка карты одной картинкой ~2 px/м и перевод игровых координат в её пиксели. */
-function loadBase(mapKey: string, display: MapDisplay): Promise<Base> {
+function loadBase(mapKey: string, display: MapDisplay, tilePath?: string): Promise<Base> {
     let p = baseCache.get(mapKey);
     if (p) return p;
     p = (async () => {
@@ -78,10 +79,10 @@ function loadBase(mapKey: string, display: MapDisplay): Promise<Base> {
                 canvas = null;
             }
         }
-        if (!display.svgPath && display.tilePath) {
+        if (!display.svgPath && tilePath) {
             // перекрашенная схема растровой карты: кладём её в те же пиксели
             try {
-                const e = (await loadStyled())[display.tilePath];
+                const e = (await loadStyled())[tilePath];
                 if (e) {
                     const img = new Image();
                     img.src = styledUrl(e);
@@ -113,14 +114,16 @@ export default function MiniMap({ display, mapKey, color, fix, points, guide, ex
     const [base, setBase] = useState<Base | null>(null);
     const [size, setSize] = useState({ w: 200, h: 200 });
 
+    const anchor = fix ?? points.find(p => p.target) ?? points.find(p => !p.alt) ?? points[0];
+    const tilePath = anchor ? floorPath(display, anchor) : display.tilePath;
     useEffect(() => {
         let cancelled = false;
         setBase(null);
-        loadBase(mapKey, display).then((b) => !cancelled && setBase(b));
+        loadBase(mapKey + (tilePath ?? ""), display, tilePath).then((b) => !cancelled && setBase(b));
         return () => {
             cancelled = true;
         };
-    }, [mapKey, display]);
+    }, [mapKey, display, tilePath]);
 
     useEffect(() => {
         const el = ref.current?.parentElement;
@@ -207,6 +210,7 @@ export default function MiniMap({ display, mapKey, color, fix, points, guide, ex
         for (const p of points) {
             const [px, py] = base.toPx(p);
             ctx.save();
+            if (floorPath(display, p) !== tilePath) ctx.globalAlpha = 0.35;
             ctx.translate(px, py);
             ctx.rotate(-rot);
             const r = (p.target ? 9 : p.alt ? 4 : 6) * lw;
@@ -307,7 +311,7 @@ export default function MiniMap({ display, mapKey, color, fix, points, guide, ex
         ctx.font = "600 10px 'Roboto Condensed', sans-serif";
         ctx.textAlign = "left";
         ctx.fillText(`${radius} м`, size.w / 2 - R + 2, size.h / 2 + R - 2);
-    }, [base, size, fix, points, guide, extract, radius, color, mapAlpha]);
+    }, [base, size, fix, points, guide, extract, radius, color, mapAlpha, display, tilePath]);
 
     return <canvas ref={ref} className="minimap" style={{ width: "100%", height: "100%", display: "block" }} />;
 }

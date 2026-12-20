@@ -2,13 +2,14 @@
 
 import type { GameMap, MapPoint, Vec3 } from "../types";
 import type { PathService } from "./navgrid";
+import type { IndoorRoutes } from "./indoorRoutes";
 import { dist as straight, } from "./route";
 import { markBest, objectiveSeconds, pmcExtracts, type Raid, type RaidPlan, type RaidSettings } from "./raids";
 
 /** Небольшой запас на осторожность: даже по реальному пути идут не по идеальной линии. */
 const CAUTION = 1.1;
 
-export async function refineRaids(svc: PathService, map: GameMap, plan: RaidPlan, settings: RaidSettings, extractOverride?: Record<number, string>, allowed?: Set<string>): Promise<Raid[]> {
+export async function refineRaids(svc: PathService | IndoorRoutes, map: GameMap, plan: RaidPlan, settings: RaidSettings, extractOverride?: Record<number, string>, allowed?: Set<string>): Promise<Raid[]> {
     const out: Raid[] = [];
     const pmc = pmcExtracts(map, allowed);
     for (const raid of plan.raids) {
@@ -81,7 +82,7 @@ export async function refineRaids(svc: PathService, map: GameMap, plan: RaidPlan
             const i = Math.min(a, b);
             const j = Math.max(a, b);
             const cells = paths[i * n + j];
-            if (!cells) return [
+            if (!cells || !("cellsToPoints" in svc)) return [
                 [pts[a].x, pts[a].z],
                 [pts[b].x, pts[b].z],
             ];
@@ -143,7 +144,8 @@ export async function refineRaids(svc: PathService, map: GameMap, plan: RaidPlan
             lengthM += d;
             legs.push(legOf(k));
         }
-        out.push({ ...raid, steps, extract, travelSec, taskSec, totalSec: t, legs, lengthM });
+        const approximate = human.map((path, i) => !path && !paths[Math.min(...pairs[i]) * n + Math.max(...pairs[i])]);
+        out.push({ ...raid, steps, extract, travelSec, taskSec, totalSec: t, legs, lengthM, approximate });
     }
     markBest(out);
     return out;
