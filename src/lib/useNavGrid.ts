@@ -4,7 +4,7 @@ import type { GameMap } from "../types";
 import { buildNavGrid, PathService } from "./navgrid";
 import { indoor } from "./indoor";
 import { IndoorRoutes } from "./indoorRoutes";
-import { loadStyled } from "./styledMaps";
+import { loadStyled, usePlanRevision } from "./styledMaps";
 
 const svgCache = new Map<string, Promise<string>>();
 
@@ -26,6 +26,7 @@ export type NavStatus = "none" | "loading" | "ready" | "error";
 
 /** Сервис путей по SVG или по локальным планам помещений. */
 export function useNavGrid(map: GameMap | undefined) {
+    const revision = usePlanRevision();
     const [svc, setSvc] = useState<PathService | IndoorRoutes | null>(null);
     const [status, setStatus] = useState<NavStatus>("none");
 
@@ -57,7 +58,7 @@ export function useNavGrid(map: GameMap | undefined) {
             cancelled = true;
             created?.dispose();
         };
-    }, [map]);
+    }, [map, revision]);
 
     return { svc, status };
 }

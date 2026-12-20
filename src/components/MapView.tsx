@@ -11,7 +11,8 @@ import { loadSvgText } from "../lib/useNavGrid";
 import { layerRu, type DetailRoute } from "../lib/navdetail";
 import { heatmapFor } from "../lib/heatmap";
 import { classifyHazards, type HazardClasses } from "../lib/hazards";
-import { loadStyled, styledBounds, styledUrl, type StyledEntry } from "../lib/styledMaps";
+import { MapEditor } from "./MapEditor";
+import { usePlanRevision, loadStyled, styledBounds, styledUrl, type StyledEntry } from "../lib/styledMaps";
 import { safeColor } from "../lib/store";
 import { floorIndex, indoor, labLabel, LEVEL_RU } from "../lib/indoor";
 import "./indoor.css";
@@ -109,6 +110,9 @@ function MapView(props: Props) {
     }
     const deck = decks.findIndex(d => d.id === level);
     const floorUrl = levels[level]?.tilePath ?? display.tilePath;
+    const revision = usePlanRevision();
+    const editable = floorUrl ? base.current.styledIdx?.[floorUrl] : undefined;
+    const [editor, setEditor] = useState<{ entry: StyledEntry; title: string } | null>(null);
     const showHD = inside && (detailMode === "hd" || (detailMode === "auto" && zoom >= 4));
     const activeExtents: LayerExtent[] | undefined = useMemo(() => {
         if (level >= 0) return levels[level]?.extents;
@@ -243,7 +247,7 @@ function MapView(props: Props) {
                 }).addTo(lmap.current).bringToBack();
             }
         }
-    }, [level, svgReady, display, levels, useTile]);
+    }, [level, svgReady, display, levels, useTile, revision]);
 
     // Подгружаем только видимую область. При потере сети под ней остаётся
     // локальный план. Дополнительный уровень детализации для экранов HiDPI.
@@ -734,6 +738,14 @@ function MapView(props: Props) {
                         <option value="plan">SVG Sherpa</option>
                         <option value="hd">HD</option>
                     </select>
+                    {editable?.box && editable.plan && <button onClick={() => setEditor({
+                        entry: editable,
+                        title: [gameMap.name, decks[deck]?.name ?? (levels.length ? "1 этаж" : "")].filter(Boolean).join(" · "),
+                    })}>Редактор</button>}
+                    {editor && <MapEditor {...editor} close={saved => {
+                        if (saved) setDetailMode("plan");
+                        setEditor(null);
+                    }} />}
                 </div>
                 {tileError && <span className="tile-note">HD недоступна. Показана локальная схема.</span>}
             </div>}

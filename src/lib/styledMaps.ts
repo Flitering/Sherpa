@@ -1,4 +1,6 @@
 // Схемы Sherpa и резервные планы из локального набора данных.
+import { useSyncExternalStore } from "react";
+import { renderPlan, prefix, readEdits, type Box } from "./mapEdits";
 import L from "leaflet";
 import type { MapDisplay } from "../types";
 import { makeCRS } from "./crs";
@@ -6,6 +8,7 @@ import { dataUrl } from "./desktop";
 
 export interface StyledEntry {
     file: string;
+    box?: Box;
     plan?: string;
     focus?: [number, number, number, number];
     mask?: string;
@@ -35,7 +38,23 @@ export function resetStyled() {
     index = null;
 }
 
-export const styledUrl = (e: StyledEntry) => e.plan ?? dataUrl(e.file);
+export const styledUrl = (e: StyledEntry) => e.plan && e.box
+    ? renderPlan(e.plan, readEdits(e.file, e.box)) : e.plan ?? dataUrl(e.file);
+
+let revision = 0;
+const listeners = new Set<() => void>();
+export function refreshPlans() {
+    revision++;
+    listeners.forEach(fn => fn());
+}
+window.addEventListener("storage", e => {
+    if (!e.key || e.key.startsWith(prefix)) refreshPlans();
+});
+function subscribe(fn: () => void) {
+    listeners.add(fn);
+    return () => { listeners.delete(fn); };
+}
+export const usePlanRevision = () => useSyncExternalStore(subscribe, () => revision);
 
 /** Границы картинки на карте: тайл (x, y) зума z занимает пиксели [x·ts, (x+1)·ts] проекции. */
 export function styledBounds(display: MapDisplay, e: StyledEntry): L.LatLngBounds {
