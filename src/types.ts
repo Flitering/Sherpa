@@ -200,6 +200,7 @@ export interface Bundle {
 export type TaskStatus = "active" | "done";
 
 export interface Player {
+    sharedAt?: number;
     id: string;
     name: string;
     color: string;

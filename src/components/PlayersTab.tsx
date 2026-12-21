@@ -1,19 +1,22 @@
-import type { Player } from "../types";
+import SquadShare from "./SquadShare";
+import type { Player, Bundle } from "../types";
 import { exportState, importState, newPlayer, removePlayer, type AppState } from "../lib/store";
 import { desktop } from "../lib/desktop";
 import DeletePlayer from "./DeletePlayer";
 
 interface Props {
+    bundle: Bundle;
     state: AppState;
     setState: (s: AppState) => void;
 }
 
-export default function PlayersTab({ state, setState }: Props) {
+export default function PlayersTab({ state, setState, bundle }: Props) {
     const update = (id: string, patch: Partial<Player>) =>
         setState({ ...state, players: state.players.map((p) => (p.id === id ? { ...p, ...patch } : p)) });
 
     return (
         <div className="tab">
+            <SquadShare key={state.mode+state.activePlayer} state={state} setState={setState} bundle={bundle}/>
             <p className="hint">Маршрут строится по активным квестам всех игроков в списке. Общие цели сливаются в одну точку.</p>
             {state.players.map((p) => (
                 <div className="player" key={p.id}>
@@ -29,15 +32,16 @@ export default function PlayersTab({ state, setState }: Props) {
                     </label>
                     <span className="muted">
                         {Object.values(p.tasks).filter((s) => s === "active").length} акт. / {Object.values(p.tasks).filter((s) => s === "done").length} вып.
+                        {p.sharedAt && <small style={{display:"block"}}>Файл · {new Date(p.sharedAt).toLocaleDateString("ru-RU")}</small>}
                     </span>
                     {state.players.length > 1 && <DeletePlayer name={p.name} onDelete={() => setState(removePlayer(state, p.id))} />}
                 </div>
             ))}
             <div className="row">
                 <button onClick={() => setState({ ...state, players: [...state.players, newPlayer(`Игрок ${state.players.length + 1}`, state.players.length)] })}>+ Игрок</button>
-                <button onClick={() => exportState(state)}>Сохранить в файл</button>
+                <button onClick={() => exportState(state)}>Резервная копия группы</button>
                 <label className="button">
-                    Загрузить из файла
+                    Восстановить всю группу
                     <input
                         type="file"
                         accept="application/json"
@@ -46,7 +50,8 @@ export default function PlayersTab({ state, setState }: Props) {
                             const f = e.target.files?.[0];
                             if (!f) return;
                             try {
-                                setState(await importState(f));
+                                const next = await importState(f);
+                                if(confirm("Заменить всю группу и настройки данными из резервной копии?")) setState(next);
                             } catch (err) {
                                 alert((err as Error).message);
                             }

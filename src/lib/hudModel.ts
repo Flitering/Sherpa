@@ -181,7 +181,7 @@ export function guidance(map: GameMap, fix?: PlayerFix, goal?: Vec3, guide?: Gui
 export function computeHud(inp: HudInput): HudModel {
     const { map, raid, fix, target, extract, guide } = inp;
     const goal: Vec3 | undefined = target?.point ?? extract?.position;
-    const goalName = target ? target.stop.task.name : extract ? `Выход: ${extract.name}` : "Маршрут пройден";
+    const goalName = target ? target.stop.task.name : extract ? `Выход: ${extract.name}` : "Проверьте выходы во вкладке «Рейды»";
 
     const directions = guidance(map, fix, goal, guide);
     const elapsed = (inp.now - inp.timerStart) / 1000;

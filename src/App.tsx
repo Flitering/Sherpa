@@ -1,3 +1,4 @@
+import { automatic, exitNote, ordinary } from "./lib/exits";
 import { onLevel } from "./lib/crs";
 import { calibrateDecks } from "./lib/passages";
 import { indoor } from "./lib/indoor";
@@ -79,7 +80,7 @@ export default function App() {
 
     // планирование
     const [selectedRaid, setSelectedRaid] = useSticky<Record<string, number | null>>("selectedRaid", {});
-    const [extractOverride, setExtractOverride] = useSticky<Record<string, Record<number, string>>>("extractOverride", {});
+    const [overrides, setOverrides] = useState<Record<string, Record<number,string>>>({});
     const [includeShoot, setIncludeShoot] = useSticky("includeShoot", false);
     const [showOther, setShowOther] = useSticky("showOther", false);
     const [showExtracts, setShowExtracts] = useSticky("showExtracts", true);
@@ -88,7 +89,7 @@ export default function App() {
     /** Пути: по сетке карты или прямыми линиями. */
     const [routeMode, setRouteMode] = useSticky<"real" | "straight">("routeMode", "real");
     /** Выходы, доступные в текущем рейде, по картам. Нет записи — доступны все. */
-    const [availEx, setAvailEx] = useSticky<Record<string, string[]>>("availableExtracts", {});
+    const [manualExits, setManualExits] = useState<Record<string,string[]>>({});
     const raidSettings: RaidSettings = state.raidSettings ?? DEFAULT_RAID_SETTINGS;
 
     // навигатор
@@ -176,14 +177,6 @@ export default function App() {
     );
 
     // ---------- рейды ----------
-    // выходы: прочитанные со скриншота в текущем рейде, иначе выбранные вручную
-    const exitsRaid = logState?.raidStart;
-    const exitsLive = exitsNote && exitsNote.raid === exitsRaid && exitsNote.mapKey === mapKey && !(logState?.raidEnd && logState.raidEnd > exitsNote.raid) ? exitsNote : null;
-    const allowedExtracts = useMemo(
-        () => (exitsLive ? new Set(exitsLive.names) : availEx[mapKey] ? new Set(availEx[mapKey]) : undefined),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [availEx, mapKey, exitsLive?.raid, exitsLive?.names.join("|")],
-    );
     // карта, рейды, пути и снаряжение — только по квестам, которые игрок выбрал
     const planBundle = useMemo(() => (bundle ? { ...bundle, tasks: bundle.tasks.filter((t) => isPicked(t, state.questPick)) } : null), [bundle, state.questPick]);
     const stops = useMemo(() => (planBundle && gameMap ? activeStops(planBundle, state.players, mapKey, includeShoot) : []), [planBundle, gameMap, state.players, mapKey, includeShoot]);
@@ -197,6 +190,16 @@ export default function App() {
     const simRaidNow = !realRaidActive && simRaid && !!simRef.current ? simRaid : undefined;
     const raidStartLog = realRaidActive ? realRaidStart : simRaidNow ?? realRaidStart;
     const raidActive = realRaidActive || !!simRaidNow;
+    const exitScope = [state.mode, mapKey, raidActive ? raidStartLog : session?.startedAt ?? "plan"].join("/");
+    const manual = manualExits[exitScope];
+    const exitsLive = raidActive && exitsNote?.raid === raidStartLog && exitsNote?.mapKey === mapKey ? exitsNote : null;
+    const allowedExtracts = useMemo(() => manual ? new Set(manual) : gameMap
+        ? automatic(gameMap, raidActive || !!session, exitsLive?.names) : new Set<string>(),
+        [manual,gameMap,raidActive,!!session,exitsLive]);
+    const extractOverride = useMemo(() => ({
+        [mapKey]:Object.fromEntries(Object.entries(overrides[exitScope] ?? {}).filter(([,name]) =>
+            allowedExtracts.has(name) || gameMap?.transits.some(t=>t.name===name))),
+    }), [mapKey,overrides,exitScope,allowedExtracts,gameMap]);
     const spawnHere = raidActive && raidSpawn && raidSpawn.raid === raidStartLog && raidSpawn.mapKey === mapKey ? raidSpawn : null;
     /**
      * От какой точки планируем рейд: спавн, а как только игрок от него ушёл — его текущая позиция
@@ -530,11 +533,11 @@ export default function App() {
     }, [mapKey]);
 
     // ---------- рейд по логам ----------
-    const exitsHere = exitsLive;
+    const exitsHere = exitsLive || manual ? {names:[...allowedExtracts]} : null;
     const offerNote = !raidActive
         ? undefined
         : spawnHere
-          ? `${anchor?.startHere ? "Маршрут от твоей позиции" : "Маршрут от точки спавна"} · ${exitsHere ? `выходы: ${exitsHere.names.join(", ")}` : "учтены все выходы ЧВК — дважды нажми O и сделай скриншот, чтобы оставить только твои"}`
+          ? `${anchor?.startHere ? "Маршрут от твоей позиции" : "Маршрут от точки спавна"} · ${exitsHere ? `выходы: ${exitsHere.names.join(", ") || "требуют проверки"}` : "дважды нажми O и сделай скриншот, чтобы подтвердить выходы"}`
           : `Сделай скриншот (${screenshotKey}) сразу после спавна — построю маршрут от точки спавна. Если перед этим дважды нажать O, учту только открытые тебе выходы.`;
     const offerDefault = spawnHere ? 0 : sel ?? plan.raids.find((r) => r.best)?.index ?? 0;
     const showRaidPrompt = !session && raidActive && raidStartLog !== promptedRaid;
@@ -789,6 +792,41 @@ export default function App() {
         [setSelectedRaid, setTab],
     );
     const visibleFix = fix && fix.mapKey === mapKey ? fix : undefined;
+    // После последней цели учитываем текущую позицию, а не предполагаемый конец плана.
+    const exitOrigin = remaining.at(-1)?.point ?? visibleFix?.position ?? session?.raid.steps.at(-1)?.point;
+    const sessionId = session?.startedAt;
+    const raidIndex = session?.raid.index;
+    useEffect(() => {
+        if (sessionId === undefined || raidIndex === undefined || !gameMap) return;
+        const forced = extractOverride[mapKey]?.[raidIndex];
+        const transit = gameMap.transits.find(e=>e.name===forced);
+        const options = transit ? [transit] : gameMap.extracts.filter(e=>e.faction !== "scav" &&
+            allowedExtracts.has(e.name) && (!forced || forced===e.name));
+        let cancelled = false;
+        const choose = (exit?: typeof options[number]) => {
+            if (cancelled) return;
+            setSession(s=>!s || s.startedAt!==sessionId || s.raid.extract===exit ? s : {
+                ...s,raid:{...s.raid,extract:exit,sections:undefined,legs:undefined,approximate:undefined},
+            });
+        };
+        // Сбрасываем недоступную точку сразу, даже если пересчёт маршрута затянется.
+        setSession(s=>s?.startedAt===sessionId && s.raid.extract && !options.includes(s.raid.extract)
+            ? {...s,raid:{...s.raid,extract:undefined,sections:undefined,legs:undefined,approximate:undefined}} : s);
+        if (!exitOrigin || !options.length) choose(options[0]);
+        else if (!svc) choose(options.sort((a,b)=>straightDist(exitOrigin,a.position)-straightDist(exitOrigin,b.position))[0]);
+        else svc.matrix([exitOrigin,...options.map(e=>e.position)]).then(({dist})=>{
+            let best = Infinity;
+            let exit;
+            for (const [i,option] of options.entries()) {
+                if (dist[i+1]<best) {
+                    best=dist[i+1];
+                    exit=option;
+                }
+            }
+            choose(exit);
+        }).catch(()=>choose());
+        return ()=>{cancelled=true;};
+    },[sessionId,raidIndex,exitOrigin,gameMap,svc,extractOverride,mapKey,allowedExtracts]);
 
     /** Сообщение о перестроении: в окне (пока не скроют) и в виджете (само гаснет — игрок мог не посмотреть). */
     const noteRoute = (text: string) => {
@@ -1291,7 +1329,7 @@ export default function App() {
                                     selected={sel}
                                     setSelected={setSel}
                                     extractOverride={extractOverride[mapKey] ?? {}}
-                                    setExtractOverride={(o) => setExtractOverride((all) => ({ ...all, [mapKey]: o }))}
+                                    setExtractOverride={(o) => setOverrides((all) => ({ ...all, [exitScope]: o }))}
                                     includeShoot={includeShoot}
                                     setIncludeShoot={setIncludeShoot}
                                     sideTasks={sideTasks}
@@ -1306,21 +1344,39 @@ export default function App() {
                                     routesState={routesState}
                                     routeMode={routeMode}
                                     setRouteMode={setRouteMode}
-                                    availableExtracts={exitsLive?.names ?? availEx[mapKey]}
-                                    exitsFromShot={!!exitsLive}
-                                    setAvailableExtracts={(list) => {
-                                        // ручной выбор важнее прочитанного со скриншота
-                                        setExitsNote(null);
-                                        setAvailEx((all) => {
-                                            const next = { ...all };
-                                            if (list) next[mapKey] = list;
-                                            else delete next[mapKey];
-                                            return next;
-                                        });
+                                    availableExtracts={[...allowedExtracts]}
+                                    exitsFromShot={!!exitsLive && !manual}
+                                    activeRaid={raidActive || !!session}
+                                    onEscape={(exit) => {
+                                        const startedAt = Date.now();
+                                        const scope = raidActive ? exitScope : [state.mode,mapKey,startedAt].join("/");
+                                        setManualExits(prev=>({...prev,[scope]:[exit.name]}));
+                                        setOverrides(prev=>({...prev,[scope]:{0:exit.name}}));
+                                        setSession({startedAt,skipped:[],raid:{name:"Эвакуация",index:0,color:"#a6d58a",steps:[],
+                                            extract:exit,shared:0,travelSec:0,totalSec:0,taskSec:0}});
+                                        hist.clear();
+                                        setTab("inraid");
                                     }}
+                                    manual={!!manual}
+                                    setAvailableExtracts={(list) => setManualExits(prev => {
+                                        const next = {...prev};
+                                        if (list) next[exitScope] = list;
+                                        else delete next[exitScope];
+                                        return next;
+                                    })}
                                     detail={planDetail}
                                 />
                             )}
+                            {tab === "loadout" && <section className="squad-box">
+                                <div className="panel-title">Эвакуация · {gameMap.name}</div>
+                                {gameMap.extracts.filter(e=>e.faction!=="scav" && !ordinary(gameMap,e) &&
+                                    (allowedExtracts.has(e.name) || !allowedExtracts.size)).map(e=>
+                                    <p key={e.name}>{e.name} · <span className="exit-condition">{exitNote(gameMap,e,bundle.items)}</span></p>)}
+                                <button onClick={()=>setTab("raids")}>Проверить выходы · {allowedExtracts.size} выбрано</button>
+                            </section>}
+                            {tab === "inraid" && session && <button className="exit-shortcut" onClick={()=>setTab("raids")}>
+                                {session.raid.extract ? "Выход · "+session.raid.extract.name : "Подтвердить выход"} ↗
+                            </button>}
                             {tab === "loadout" && <LoadoutTab bundle={bundle} loadout={gear} mapName={gameMap.name} />}
                             {tab === "market" && (
                                 <MarketTab
@@ -1419,7 +1475,7 @@ export default function App() {
                                     }}
                                 />
                             )}
-                            {tab === "players" && <PlayersTab state={state} setState={setState} />}
+                            {tab === "players" && <PlayersTab bundle={bundle} state={state} setState={setState} />}
                         </div>
                         <footer>
                             Встроенные квесты · данные карт <a href="https://tarkov.dev" target="_blank" rel="noreferrer">tarkov.dev</a> от {new Date(bundle.generatedAt).toLocaleDateString("ru-RU")}{" "}

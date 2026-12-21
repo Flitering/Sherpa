@@ -125,6 +125,7 @@ function sanitizePlayers(s: AppState) {
         .filter((p) => p && typeof p === "object" && typeof p.id === "string")
         .map((p, i) => ({
             id: p.id.slice(0, 40),
+            sharedAt: typeof p.sharedAt === "number" ? p.sharedAt : undefined,
             name: String(p.name ?? `Игрок ${i + 1}`).slice(0, 40),
             color: safeColor(p.color),
             level: Math.min(79, Math.max(1, Number(p.level) || 1)),

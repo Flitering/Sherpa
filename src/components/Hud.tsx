@@ -85,7 +85,7 @@ export default function Hud({ map, session, fix, target, remaining, extract, onD
     const elapsed = (now - start) / 1000;
     const raidSec = (map.raidDuration ?? 40) * 60;
     const goal: Vec3 | undefined = target?.point ?? extract?.position;
-    const goalName = target ? target.stop.task.name : extract ? `Выход: ${extract.name}` : "Маршрут пройден";
+    const goalName = target ? target.stop.task.name : extract ? `Выход: ${extract.name}` : "Проверьте выходы во вкладке «Рейды»";
 
     const { distance, arrowDeg, turnText, floorText, nextAction, arrived } = guidance(map, fix, goal, guide);
     const age = fix ? Math.round((now - fix.time) / 1000) : undefined;

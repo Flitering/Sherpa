@@ -1,3 +1,4 @@
+import { exitNote, ordinary } from "../lib/exits";
 import { useSticky } from "../lib/sticky";
 import type { Bundle, GameMap, Player, Task } from "../types";
 import type { RaidPlan, RaidSettings } from "../lib/raids";
@@ -26,7 +27,9 @@ interface Props {
     routesState: "none" | "loading" | "computing" | "real" | "error" | "straight";
     routeMode: "real" | "straight";
     setRouteMode: (m: "real" | "straight") => void;
-    /** Доступные в этом рейде выходы; undefined — все. */
+    onEscape: (exit: GameMap["extracts"][number])=>void;
+    activeRaid: boolean;
+    manual: boolean;
     availableExtracts?: string[];
     /** Список выходов прочитан со скриншота в текущем рейде. */
     exitsFromShot?: boolean;
@@ -53,7 +56,7 @@ export default function RaidsTab(p: Props) {
         const cur = new Set(avail ?? exits.map((e) => e.name));
         if (cur.has(name)) cur.delete(name);
         else cur.add(name);
-        p.setAvailableExtracts(cur.size === exits.length ? undefined : [...cur]);
+        p.setAvailableExtracts([...cur]);
     };
     const s = p.settings;
     const set = (patch: Partial<RaidSettings>) => p.setSettings({ ...s, ...patch });
@@ -84,35 +87,23 @@ export default function RaidsTab(p: Props) {
                     : "Путь по схеме этажа. У лестницы указан следующий этаж."
                 : ROUTES_TEXT[p.routesState]}</div>
 
-            <div className="exits">
-                <button className="exits-head" onClick={() => setExitsOpen(!exitsOpen)}>
-                    <span>Выходы в этом рейде</span>
-                    <small>
-                        {avail ? `${exits.filter((e) => avail.has(e.name)).length} из ${exits.length}` : "все"}
-                        {p.exitsFromShot && " · со скриншота"}
-                    </small>
+            <div className="exits squad-box">
+                <button className="exits-head" onClick={()=>setExitsOpen(!exitsOpen)} aria-expanded={exitsOpen}>
+                    <span>{exitsOpen?"▾":"▸"} Выходы · {avail?.size ?? 0} из {exits.length}</span>
+                    <small>{p.manual?"вручную":p.exitsFromShot?"скриншот":p.activeRaid?"в рейде":"до рейда"}</small>
                 </button>
-                {exitsOpen && (
-                    <>
-                        <p className="hint">
-                            В рейде дважды нажми O и сделай скриншот — Sherpa сама прочитает открытые тебе выходы. Или отметь их здесь вручную. Маршрут и выбор рейдов учтут
-                            только их.
-                        </p>
-                        <div className="exit-chips">
-                            {exits.map((e) => (
-                                <button key={e.name} className={"chip" + (isOn(e.name) ? " on" : "")} onClick={() => toggleExit(e.name)} title={e.paid ? `Платный: ${p.bundle.items[e.paid.item]?.name ?? ""} ×${e.paid.count}` : undefined}>
-                                    {e.name}
-                                    {e.faction === "shared" && <small> · общий</small>}
-                                    {e.paid && <small> · ₽</small>}
-                                </button>
-                            ))}
-                        </div>
-                        <div className="row">
-                            <button onClick={() => p.setAvailableExtracts(undefined)}>Все</button>
-                            <button onClick={() => p.setAvailableExtracts(exits.filter((e) => !e.paid).map((e) => e.name))}>Без платных</button>
-                        </div>
-                    </>
-                )}
+                {!avail?.size && <p className="story-warning">Выход не выбран. {exits.length?"Проверьте условия и отметьте доступный выход.":"Для этой карты нет обычных выходов ЧВК."}</p>}
+                <p className="hint">{p.activeRaid?"Дважды нажмите O и сделайте скриншот. Вручную отмечайте только проверенные выходы.":"Автоматически учитываются обычные выходы. После спавна список нужно подтвердить заново."}</p>
+                {exitsOpen && <>
+                    <p className="hint">Галочка разрешает вести к выходу. «К выходу» запускает отдельный маршрут без квестов.</p>
+                    {p.manual && <button onClick={()=>p.setAvailableExtracts(undefined)}>Вернуть автовыбор</button>}
+                    {exits.map(e=><div className="exit-item" key={e.name}><label className="exit-option">
+                        <input type="checkbox" checked={isOn(e.name)} onChange={()=>toggleExit(e.name)}/>
+                        <span>{e.name}<small className={ordinary(p.map,e)?"muted":"exit-condition"}>{exitNote(p.map,e,p.bundle.items)}</small></span>
+                    </label>
+                    {!p.sessionRaid && isOn(e.name) && <button onClick={()=>p.onEscape(e)} title="Только эвакуация без квестов">К выходу</button>}
+                    </div>)}
+                </>}
             </div>
             <div className="row">
                 <button className={p.selected === null ? "on" : ""} onClick={() => p.setSelected(null)}>Все рейды</button>
@@ -162,7 +153,7 @@ export default function RaidsTab(p: Props) {
                                     {r.steps.length} точек{r.shared ? ` · общих ${r.shared}` : ""} ·{" "}
                                     <span className={over ? "warn" : ""}>~{fmtMin(r.totalSec)}</span>
                                     {r.lengthM !== undefined && ` · ${(r.lengthM / 1000).toFixed(1)} км`}
-                                    {r.extract && ` · выход: ${r.extract.name}`}
+                                    {r.extract ? ` · выход: ${r.extract.name}` : " · без выхода"}
                                 </div>
                             </div>
                             <div className="raid-who">
@@ -226,12 +217,12 @@ export default function RaidsTab(p: Props) {
                                             p.setExtractOverride(o);
                                         }}
                                     >
-                                        <option value="">ближайший{r.extract && !p.extractOverride[r.index] ? ` (${r.extract.name})` : ""}</option>
-                                        {p.map.extracts.filter((e) => e.faction !== "scav").map((e) => (
+                                        <option value="">Авто{r.extract && !p.extractOverride[r.index] ? ` (${r.extract.name})` : ""}</option>
+                                        {exits.filter(e=>isOn(e.name)).map((e) => (
                                             <option key={e.name} value={e.name}>{e.name}{e.faction === "shared" ? " (общий)" : ""}</option>
                                         ))}
                                         {p.map.transits.map((t) => (
-                                            <option key={t.name} value={t.name}>{t.name}</option>
+                                            <option key={t.name} value={t.name}>Переход · {t.name}</option>
                                         ))}
                                     </select>
                                 </label>

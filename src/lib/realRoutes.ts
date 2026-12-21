@@ -20,7 +20,7 @@ export async function refineRaids(svc: PathService | IndoorRoutes, map: GameMap,
         }
         const forced = extractOverride?.[raid.index] ? raid.extract : undefined;
         const last = raid.steps[raid.steps.length - 1].point;
-        const endCands: MapPoint[] = forced ? [forced] : [...pmc].sort((a, b) => straight(a.position, last) - straight(b.position, last)).slice(0, 4);
+        const endCands: MapPoint[] = forced ? [forced] : [...pmc].sort((a, b) => straight(a.position, last) - straight(b.position, last));
 
         // точки: [спавн?] шаги… выходы…
         const pts: Vec3[] = [];
@@ -44,7 +44,7 @@ export async function refineRaids(svc: PathService | IndoorRoutes, map: GameMap,
         const total = (o: number[]) => {
             let t = s0 >= 0 ? D(s0, o[0]) : 0;
             for (let k = 1; k < o.length; k++) t += D(o[k - 1], o[k]);
-            return t + Math.min(...endIdx.map((e) => D(o[o.length - 1], e)), Infinity);
+            return endIdx.length ? t + Math.min(...endIdx.map((e) => D(o[o.length - 1], e))) : t;
         };
         let best = total(order);
         for (let iter = 0, improved = true; improved && iter < 40; iter++) {
@@ -76,8 +76,9 @@ export async function refineRaids(svc: PathService | IndoorRoutes, map: GameMap,
             }
         }
         const lastIdx = order[order.length - 1];
-        const endBest = endIdx.length ? endIdx.reduce((a, b) => (D(lastIdx, a) <= D(lastIdx, b) ? a : b)) : -1;
-        const extract = endBest >= 0 ? endCands[endIdx.indexOf(endBest)] : raid.extract;
+        const reachable = endIdx.filter(i => Number.isFinite(dist[lastIdx*n+i]));
+        const endBest = reachable.length ? reachable.reduce((a, b) => (D(lastIdx, a) <= D(lastIdx, b) ? a : b)) : -1;
+        const extract = endBest >= 0 ? endCands[endIdx.indexOf(endBest)] : undefined;
 
         const leg = (a: number, b: number): [number, number][] => {
             const i = Math.min(a, b);

@@ -7,6 +7,7 @@
 // 3. Для каждого куска заново строим маршрут: от ближайшего спавна до ближайшего выхода.
 // 4. Называем рейд по ближайшим подписям карты (районам).
 
+import { ordinary } from "./exits";
 import type { GameMap, MapPoint, Vec3 } from "../types";
 import { labelRu } from "./labels-ru";
 import type { Stop } from "./quests";
@@ -87,12 +88,10 @@ export interface RaidPlan {
     raidSec: number;
 }
 
-/** Выходы ЧВК; если задан список доступных в этом рейде — только они (пустой выбор = все). */
+/** Выходы ЧВК; если задан список доступных в этом рейде — только они (пустой выбор отключает эвакуацию). */
 export function pmcExtracts(m: GameMap, allowed?: Set<string>) {
     const all = m.extracts.filter((e) => e.faction !== "scav");
-    if (!allowed) return all;
-    const only = all.filter((e) => allowed.has(e.name));
-    return only.length ? only : all;
+    return all.filter(e => allowed ? allowed.has(e.name) : ordinary(m,e));
 }
 
 function nearest<T extends { position: Vec3 }>(list: T[], p: Vec3): T | undefined {
@@ -240,7 +239,7 @@ export function planRaids(map: GameMap, stops: Stop[], settings: RaidSettings, e
         r.color = RAID_COLORS[i % RAID_COLORS.length];
         // ручной выбор выхода (по номеру рейда в итоговом порядке)
         const name = extractOverride?.[i];
-        const e = name ? map.extracts.find((x) => x.name === name) ?? map.transits.find((x) => x.name === name) : undefined;
+        const e = name ? extracts.find((x) => x.name === name) ?? map.transits.find((x) => x.name === name) : undefined;
         if (e) {
             const last = r.steps[r.steps.length - 1]?.point;
             if (last && r.extract) r.totalSec += travel(last, e.position) - travel(last, r.extract.position);
@@ -335,7 +334,7 @@ export function planWithSpawn(
     const last = ordered.order[ordered.order.length - 1]?.point ?? spawn;
     extract = nearest(extracts, last);
     const forced = extractOverride?.[0];
-    const fe = forced ? map.extracts.find((x) => x.name === forced) ?? map.transits.find((x) => x.name === forced) : undefined;
+    const fe = forced ? extracts.find((x) => x.name === forced) ?? map.transits.find((x) => x.name === forced) : undefined;
     if (fe) extract = fe;
 
     let t = 0;
