@@ -20,6 +20,8 @@ interface Props {
     raid?: number;
     onTrack: (player:string,task:string,id:string) => void;
     onStoryMap: (map:string,p:Vec3,edit:string) => void;
+    activePlayer: string;
+    onPlanStoryStep: (task: Task, objectiveId: string, mapKey: string) => void;
     /** Блок распознавания заданий со скриншота. */
     scan?: React.ReactNode;
     bundle: Bundle;
@@ -182,7 +184,7 @@ function TaskCard({
     onToggle,
     setTaskStatus,
     toggleObjective,
-    onFocus, onStoryMap, onTrack, raid,
+    onFocus, onStoryMap, onTrack, raid, activePlayer, onPlanStoryStep,
     stopLabels,
     onPickStop,
     picked,
@@ -204,6 +206,7 @@ function TaskCard({
         .map((r) => bundle.tasks.find((t) => t.id === r.task)?.name)
         .filter(Boolean);
     const activePlayers = players.filter((p) => p.tasks[task.id] === "active");
+    const planner = players.find(p => p.id === activePlayer);
     const objectiveChecks = (o: Objective) => activePlayers.map((p) => (
         <label key={p.id} className="obj-check" style={{ color: p.color }}>
             <input type="checkbox" checked={!!p.objectivesDone[o.id]} onChange={() => toggleObjective(p.id, o.id)} />
@@ -315,12 +318,20 @@ function TaskCard({
                             task={task} players={activePlayers} raid={raid} onTrack={onTrack}
                             objectives={task.objectives}
                             renderActions={(o) => {
+                                const planMaps = planner && planner.tasks[task.id] !== "done" && !planner.objectivesDone[o.id]
+                                    ? bundle.maps.filter(m => objectivePoints(o, m.key).length > 0)
+                                    : [];
                                 return <>{routeChip(o)}
                                     {o.zones?.map((z,i) => <button className="link" key={i}
                                         onClick={() => onStoryMap(z.map,z.position,o.id+"/"+z.map+"/"+i)}>
                                         ◇ {bundle.maps.find(m => m.key === z.map)?.name} {i+1}{z.approx ? " ≈" : ""}
                                     </button>)}
                                     {!o.zones?.length && focusObjective(o)}
+                                    {planMaps.map(m => (
+                                        <button className="link" key={m.key} onClick={() => onPlanStoryStep(task, o.id, m.key)}>
+                                            В план рейда · {m.name}
+                                        </button>
+                                    ))}
                                     {objectiveChecks(o)}</>;
                             }}
                         />

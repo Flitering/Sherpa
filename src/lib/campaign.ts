@@ -1,11 +1,22 @@
 import type { GameMap, Objective, Player, Task, Vec3, Zone } from "../types";
 import translations from "./storyRu.json" with { type: "json" };
 import marks from "./storyPoints.json" with { type: "json" };
+import waypointIds from "./storyWaypointIds.json" with { type: "json" };
 
 // szepiz/tarkov-quest-data • api/firstparty/story-marks.json + api/maps.json (Terminal) • CC0-1.0.
+// Woods Crash Site: метка встроенной карты. Машина: двор на карте в статье
+// https://escapefromtarkov.fandom.com/wiki/Accidental_Witness, сверено с планом Таможни.
 // Карта источника хранит номер слоя, а не высоту игрока.
 interface Mark { map: string; floor: number; pts: {x:number; z:number}[] }
 const places: Record<string, {ru:string; places:Mark[]}> = marks;
+// Связь UUID каталога с ориентирами. ID шага и сохранённый прогресс не меняются.
+const waypointIdByStep: Record<string, string> = waypointIds;
+const transits: Record<string, { map: string; name: string }> = {
+    "76997f43-2232-44ed-ad89-9eeedff793d1": { map: "factory", name: "Переход на Лабораторию" },
+    "6fd90ee9-748e-461e-ad1e-092f397d20fe": { map: "streets-of-tarkov", name: "Переход на Лабораторию" },
+    "4ba2216c-616b-4999-bb1c-0e0a4ff74cb9": { map: "shoreline", name: "Переход на Лабиринт?" },
+    "68e4dc6ce8f4a928b9c97683": { map: "shoreline", name: "Переход на Лабиринт?" },
+};
 // Повторные посещения. Заимствуем только ориентир, прогресс у каждого шага свой.
 const landmarks: Record<string,string> = {
     "the-ticket-main-31":"68c6a5ed545269faf1c4b157",
@@ -84,6 +95,14 @@ const approaches: Record<string, Pick<Vec3,"x"|"z">> = {
 };
 
 export function campaignZones(id: string, maps: GameMap[], keyOf: (map: string) => string): Zone[] {
+    id = waypointIdByStep[id] ?? id;
+    if (!Object.hasOwn(places, id)) id = landmarks[id] ?? id;
+    const transit = transits[id];
+    if (transit) {
+        const map = maps.find(m => m.key === transit.map);
+        const point = map?.transits?.find(p => p.name === transit.name);
+        if (point) return [{ map: transit.map, position: point.position, outline: point.outline, approx: true }];
+    }
     const exit = id === "wiki-the-ticket-1s27h1l" ? "Friendship Bridge (Co-Op)"
         : id === "wiki-the-ticket-1snh2j9" ? "Scav Lands (Co-Op)" : undefined;
     if (exit || id === "wiki-boreas-1afus3r") {
@@ -91,7 +110,6 @@ export function campaignZones(id: string, maps: GameMap[], keyOf: (map: string) 
         const point = exit ? map?.extracts.find(p => p.nameEn === exit) : map?.transits.find(p => p.name === "Переход на Лес");
         return map && point ? [{map:map.key, position:point.position, outline:point.outline, approx:true}] : [];
     }
-    if (!Object.hasOwn(places,id)) id = landmarks[id] ?? id;
     if (!Object.hasOwn(places, id)) return [];
     return places[id].places.flatMap(({map, floor, pts}) => {
         const key = keyOf(map);

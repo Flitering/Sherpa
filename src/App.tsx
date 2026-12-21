@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import type { Bundle, GameMode, Player, Task, TaskStatus, Vec3 } from "./types";
 import { loadBundle } from "./lib/bundle";
 import { usePersistentState } from "./lib/store";
-import { activeStops, isPicked, loadout, objectivePoints, taskOnMap, type QuestPick } from "./lib/quests";
+import { activeStops, isPicked, loadout, objectivePoints, taskOnMap, togglePick, type QuestPick } from "./lib/quests";
 import { readExtractsFromShot } from "./lib/extractOcr";
 import { DEFAULT_RAID_SETTINGS, approachJump, dropSpot, planRaids, planWithSpawn, rerouteFrom, type Raid, type RaidPlan, type RaidSettings, type RaidStep } from "./lib/raids";
 import { COOLDOWN_MS, MOVE_M, movedFrom, worthReordering } from "./lib/replan";
@@ -1251,6 +1251,20 @@ export default function App() {
                                     onStoryMap={(mapKey,position,edit) => {
                                         setState(st => ({...st,mapKey}));
                                         setFocus({mapKey,position,seq:Date.now(),edit});
+                                    }}
+                                    activePlayer={state.activePlayer}
+                                    onPlanStoryStep={(task, objectiveId, mapKey) => {
+                                        setState(st => ({
+                                            ...st,
+                                            mapKey,
+                                            questPick: isPicked(task, st.questPick) ? st.questPick : togglePick(task, st.questPick),
+                                            players: st.players.map(p => p.id !== st.activePlayer ? p : {
+                                                ...p,
+                                                tasks: { ...p.tasks, [task.id]: "active" },
+                                                storyFocus: { ...p.storyFocus, [task.id]: objectiveId },
+                                            }),
+                                        }));
+                                        setTab("raids");
                                     }}
                                     bundle={bundle}
                                     players={state.players}
