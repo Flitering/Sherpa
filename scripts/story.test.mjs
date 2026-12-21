@@ -18,7 +18,7 @@ test("Map points are finite and edits cannot affect another visit", () => {
     const maps = [...new Set(Object.values(marks).flatMap(m=>m.places.map(p=>p.map)))].map(key=>({key,display:{layers:[]}}));
     const zonesFor = id => campaignZones(id,maps,k=>k);
     const all = Object.keys(marks).flatMap(zonesFor);
-    assert.equal(all.length,137);
+    assert.equal(all.length,151);
     assert.ok(all.every(z=>z.approx && Object.values(z.position).every(Number.isFinite)));
     const zones = zonesFor("the-ticket-main-31");
     assert.equal(zones.length,1);
@@ -36,4 +36,27 @@ test("Manual branch stops at the next condition", () => {
     assert.equal(currentStep(task,player).id,"1");
     player.objectivesDone[1] = true;
     assert.equal(currentStep(task,player),undefined);
+});
+
+test("Russian coverage, Terminal alternatives and trader handover", async () => {
+    const { campaignText, campaignNeeds } = await import("../src/lib/campaign.ts");
+    const { default: labels } = await import("../src/lib/storyRu.json", { with: {type:"json"} });
+    const ids = [...Object.keys(labels), ...Object.keys(marks)];
+    assert.equal(new Set(ids).size,545);
+    for(const id of ids) assert.match(campaignText(id), /[а-яё]/iu, id);
+    assert.equal(campaignNeeds("Toolset"), "Набор инструментов");
+    const maps = [{key:"Terminal", display:{layers:[]}}];
+    assert.equal(campaignZones("wiki-the-ticket-1p6hd1r",maps,k=>k).length,9);
+    assert.equal(marks["69b2b143b6449f7050b302ed"],undefined);
+    assert.equal(Object.values(marks).find(m=>m.ru.includes("АМГ-10")).places.length,3);
+});
+
+test("Approach and landmark stay separate until a manual correction", () => {
+    const id = "69ba8edc64dd474d456ab839";
+    const zones = campaignZones(id,[{key:"icebreaker",display:{layers:[]}}],()=> "icebreaker");
+    const [{position,landmark}] = zones;
+    assert.equal(position.y,landmark.y);
+    assert.notEqual(position.z,landmark.z);
+    const [task] = correctedTasks([{chapter:true,objectives:[{id,zones}]}],{[id+"/icebreaker/0"]:position});
+    assert.equal(task.objectives[0].zones[0].landmark,undefined);
 });

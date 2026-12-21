@@ -12,6 +12,7 @@ export interface Vec3 {
 export type Outline = [number, number][];
 
 export interface Zone {
+    landmark?: Vec3;
     approx?: boolean;
     map: string;
     position: Vec3;

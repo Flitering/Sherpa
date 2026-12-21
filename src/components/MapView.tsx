@@ -590,9 +590,14 @@ function MapView(props: Props) {
                     icon: L.divIcon({ className: cls, html: `<span style="--rc:${color}">${done ? "✓" : label}</span>${many}<em>${who}</em>`, iconSize: [26, 26] }),
                     zIndexOffset: dim ? 0 : 1000,
                 });
+                if (pt?.landmark) {
+                    L.circleMarker(toLatLng(pt.landmark), {
+                        radius: 5, color: "#ffda86", weight: 2, fillColor: "#201b10", fillOpacity: 0.85,
+                    }).bindTooltip("Ориентир цели · " + escapeHtml(s.stop.objective.text)).addTo(g);
+                }
                 const destination = floorIndex(display, s.point);
                 const floorName = destination === -1 && display.key === "the-lab" ? "1 этаж" : decks.find(d => d.id === destination)?.name;
-                const where = (inside && floorName ? `<br><b>${escapeHtml(floorName)}</b>` : "") +
+                const where = (pt?.landmark ? "<br>Точка подхода. Цель отмечена кружком." : "") + (inside && floorName ? `<br><b>${escapeHtml(floorName)}</b>` : "") +
                     (places > 1 ? `<br><span class="muted">Одно из ${places} возможных мест, ближайшее по маршруту</span>` : "") +
                     (pt?.approx ? `<br><span class="muted">приблизительное место по данным сообщества</span>` : "");
                 m.bindTooltip(`<b>${escapeHtml(s.stop.task.name)}</b><br>${escapeHtml(s.stop.objective.text)}${where}`, { direction: "top", offset: [0, -12] });

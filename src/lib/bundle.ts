@@ -1,4 +1,4 @@
-import { campaignZones, campaignText } from "./campaign";
+import { campaignZones, campaignText, campaignNeeds } from "./campaign";
 import routingUrl from "../../data/quest-routing.json?url";
 import regularMapsUrl from "../../assets/maps/regular.json?url";
 import pveMapsUrl from "../../assets/maps/pve.json?url";
@@ -140,7 +140,7 @@ export async function loadBundle(mode: GameMode): Promise<Bundle> {
                         section,
                         conditional: step.conditional || !!section,
                         draft: step.draft,
-                        needs: step.needs,
+                        needs: campaignNeeds(step.needs),
                         oneRaid: Number(/Eliminate (?:any )?(\d+).*?(?:single .*raid|one raid)/i.exec(step.text)?.[1]) || undefined,
                         warning: ["679cdee4ce3a208fee0ad65b","690177dcaaed5ef80cdcd1ef"].includes(stepId)
                             ? "Судьба кейса меняет дальнейшие условия. Решение в игре необратимо."

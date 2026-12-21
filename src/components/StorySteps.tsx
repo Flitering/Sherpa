@@ -67,6 +67,12 @@ export default function StorySteps({ objectives, bundle, renderActions,task,play
                 </div>
                 {data?.section && <div className="muted">{data.section}</div>}
                 {data?.warning && <div className="story-warning">⚠ {data.warning}</div>}
+                {objective.zones?.some(z => z.landmark) &&
+                    <small className="muted">Маршрут до точки подхода. Кружок показывает саму цель.</small>}
+                {objective.zones?.some(z => z.map === "icebreaker" && z.position.y >= 40.7) &&
+                    <small className="story-warning">Путь на мостик через крышу пока без навигации. Для люка нужна горелка BBQ-S43. Центральная лестница перекрыта.</small>}
+                {objective.id === "wiki-the-ticket-1p6hd1r" &&
+                    <small className="muted">Проверьте щиты и найдите неисправный. Возьмите набор инструментов.</small>}
                 {data?.draft && <small className="muted">Справочный шаг · проверить в игре</small>}
                 {data?.needs && <div>Понадобится · {data.needs}</div>}
                 {players.map((p,i) => <div className="row" key={p.id}>

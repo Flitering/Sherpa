@@ -90,7 +90,7 @@ export function taskOnMap(task: Task, mapKey: string): boolean {
 }
 
 /** Точки цели на карте. Любая из них подходит (альтернативы). */
-export function objectivePoints(o: Objective, mapKey: string): { position: Vec3; outline?: [number, number][]; top?: number; bottom?: number; kind: "zone" | "item"; approx?: boolean }[] {
+export function objectivePoints(o: Objective, mapKey: string): { position: Vec3; landmark?: Vec3; outline?: [number, number][]; top?: number; bottom?: number; kind: "zone" | "item"; approx?: boolean }[] {
     const out: ReturnType<typeof objectivePoints> = [];
     for (const z of o.zones ?? []) if (z.map === mapKey) out.push({ ...z, kind: "zone" });
     for (const l of o.locations ?? []) if (l.map === mapKey) for (const p of l.positions) out.push({ position: p, kind: "item", approx: l.approx });
