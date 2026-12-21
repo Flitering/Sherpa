@@ -1,7 +1,7 @@
 export type Box = [number, number, number, number];
 export type Kind = "wall" | "door" | "floor" | "void";
 export type Edit = { kind: Kind; x1: number; y1: number; x2: number; y2: number; width: number };
-export const colors = { wall: "#213443", door: "#91ffe3", floor: "#788791", void: "#0b1418" };
+export const colors = { wall: "#1a2632", door: "#91ffe3", floor: "#70777f", void: "#0b1418" };
 export const line = (kind: Kind) => kind === "wall" || kind === "door";
 export const limit = 500;
 export const prefix = "sherpa:floor:v1:";
