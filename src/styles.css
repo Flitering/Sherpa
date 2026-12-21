@@ -135,9 +135,27 @@ h3 { font-size: 12px; margin: 10px 0 2px; padding: 4px 8px; text-transform: uppe
 .task-items { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; font-size: 12px; }
 .start-item { display: inline-flex; align-items: center; gap: 2px; }
 .badge.story { color: #e3c96b; border-color: #6a5a28; }
-/* выбор квестов для плана */
-.pick-bar { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 12px; }
-.seg button.story-only { margin-left: 6px; }
+/* фильтры и выбор квестов для плана */
+.tab-scroll:has(> .quest-tab) { scrollbar-gutter: stable; }
+.quest-controls { display: grid; grid-template-rows: auto 1fr; gap: 4px; min-width: 0; }
+.quest-control-label { font-size: 12px; color: var(--dim); }
+.quest-filter-row { display: grid; grid-template-columns: max-content minmax(0, max-content); gap: 4px 8px; }
+.quest-filter-row .quest-controls { grid-row: span 2; grid-template-rows: subgrid; }
+.quest-filter-row .seg { flex-wrap: nowrap; }
+.quest-filter-row button { justify-content: center; min-width: min-content; }
+.quest-plan-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.quest-plan-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.story-steps, .story-step-list { display: grid; gap: 8px; }
+.story-step-filters { align-items: end; }
+.story-step-list { list-style: none; margin: 0; padding: 0; }
+.story-step { position: relative; min-width: 0; padding: 6px 8px 6px 34px; border-left: 2px solid var(--tan); background: var(--bg2); }
+.story-step::before { content: attr(value) "."; position: absolute; left: 8px; top: 6px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.story-step.optional { border-left-style: dashed; }
+.story-step-labels { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 6px; }
+.story-step-text, .story-step-detail, .story-step-choices { overflow-wrap: anywhere; }
+.story-step-detail { font-size: 12px; margin-top: 3px; }
+.story-step-detail ul, .story-step-choices { margin: 2px 0 0; padding-left: 16px; }
+.story-step-alternatives { display: grid; gap: 4px; padding-left: 8px; border-left: 1px solid var(--line2); }
 .card-head input.pick { flex: none; margin: 0; width: 15px; height: 15px; accent-color: var(--tan); cursor: pointer; }
 .card.unpicked .card-title, .card.unpicked .trader { opacity: 0.45; }
 button.link { background: none; border: none; padding: 0 4px; color: var(--hi); text-decoration: underline; font-size: 12px; }
@@ -275,7 +293,6 @@ button.danger:hover:not(:disabled) { background: #3a1712; }
 .radar-bg { fill: #0f1a10cc; stroke: var(--line2); }
 .radar-ring { stroke: #ffffff18; fill: none; }
 .radar-me { fill: var(--fg); }
-.radar-exit { fill: var(--green); font-size: 9px; font-weight: 800; text-anchor: middle; dominant-baseline: central; }
 .radar-scale { fill: var(--dim); font-size: 8px; text-anchor: middle; }
 .hud-actions { display: flex; gap: 4px; }
 .hud-actions button { flex: 1; justify-content: center; font-size: 12px; padding: 6px 4px; }
@@ -325,9 +342,9 @@ path.alt-link.dim { stroke-opacity: 0.2; }
 @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 #e3c96b99; } 50% { box-shadow: 0 0 0 8px #e3c96b00; } }
 .dim { opacity: 0.28; }
 path.dim { stroke-opacity: 0.35; fill-opacity: 0.04; }
-.extract, .transit { color: var(--green); font-size: 15px; text-align: center; line-height: 18px; text-shadow: 0 0 3px #000, 0 0 2px #000; }
-.extract.shared { color: var(--hi); }
-.extract.chosen { background: var(--green); color: #0b0b09; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-shadow: none; border: 1px solid #000; }
+.transit { color: var(--green); font-size: 15px; text-align: center; line-height: 18px; text-shadow: 0 0 3px #000, 0 0 2px #000; }
+.extract svg { display: block; filter: drop-shadow(0 1px 2px #000b); }
+.extract.chosen { outline: 2px solid #ffd76b; border-radius: 8px; box-shadow: 0 0 0 3px #111; }
 .transit { color: var(--blue); font-weight: 800; }
 .spawn-pin { background: #0b0c0a; border: 1px solid var(--fg); color: var(--fg); font-size: 11px; font-weight: 800; text-align: center; line-height: 16px; }
 .route-line { stroke-width: 2.5; stroke-dasharray: 7 6; fill: none; opacity: 0.9; }
@@ -361,6 +378,10 @@ path.off-level { stroke-opacity: 0.3; fill-opacity: 0.05; }
     main { height: 60vh; flex: none; }
     aside { border-left: 0; border-top: 1px solid var(--line2); }
     .hud-float { width: auto; right: 12px; }
+}
+
+@media (max-width: 380px) {
+    .quest-filter-row .seg button { padding-inline: 5px; }
 }
 
 /* реальные пути */
@@ -433,6 +454,7 @@ path.off-level { stroke-opacity: 0.3; fill-opacity: 0.05; }
 
 /* килбоксы: чёткие блоки, как на интерактивных картах */
 path.minefield { stroke: #ff3c28; stroke-opacity: 0.95; fill: url(#sherpa-hatch); fill-opacity: 1; }
+path.killbox.pit { stroke: #ff6850; stroke-dasharray: none; fill-opacity: .15; }
 path.killbox { stroke: #ff3c28; stroke-dasharray: 6 4; stroke-opacity: 0.95; fill: #ff3c28; fill-opacity: 0.32; }
 
 /* номера точек маршрута в квестах */
@@ -542,3 +564,16 @@ kbd { display: inline-block; font: 11px/1.4 var(--font); padding: 1px 6px; color
 .player .pname { flex: 1 1 90px; min-width: 60px; width: auto; max-width: 160px; }
 .player input[type="number"] { margin-left: 0; width: 50px; }
 .rp-note { font-size: 12px; color: var(--hi); }
+
+/* Сюжет */
+.story-pin:not(.done) span { background:#201b10; color:#ffe6a2; border-color:#f8cb66; }
+.story-pin span::before { content:"◆"; position:absolute; top:-13px; color:#ffd36e; font-size:15px; text-shadow:0 1px 3px black; }
+.story-drag { color:#ffd36e; font-size:29px; line-height:32px; text-align:center; text-shadow:0 0 5px #000; cursor:grab; }
+.story-correct { position:absolute; z-index:800; top:52px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:10px; background:#141a1cf5; color:#ffda86; border:1px solid #96794c; border-radius:6px; width:max-content; max-width:90%; }
+.branch-guide { border:1px solid var(--line2); background:#171811; margin:8px 0; padding:10px; }
+.branch-guide summary, .story-step strong, .story-warning, .branch-guide strong { color:#efc879; }
+.branch-guide summary { cursor:pointer; }
+.branch-guide .row { margin:8px 0; flex-wrap:wrap; }
+.branch-guide [aria-pressed=true] { background:#efd088; color:#161813; }
+.story-warning { padding:5px 0; }
+.story-step .row { flex-wrap:wrap; }

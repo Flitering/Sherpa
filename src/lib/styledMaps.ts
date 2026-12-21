@@ -1,4 +1,4 @@
-// Схемы Sherpa и резервные планы из локального набора данных.
+// Встроенные поэтажные схемы Sherpa.
 import { useSyncExternalStore } from "react";
 import { renderPlan, prefix, readEdits, type Box } from "./mapEdits";
 import L from "leaflet";
@@ -9,6 +9,7 @@ import { dataUrl } from "./desktop";
 export interface StyledEntry {
     file: string;
     box?: Box;
+    artwork?: { box: Box; x0: number; y0: number; nx: number; ny: number; ts: number; z: number };
     plan?: string;
     focus?: [number, number, number, number];
     mask?: string;
@@ -20,22 +21,9 @@ export interface StyledEntry {
     ts: number;
 }
 
-let index: Promise<Record<string, StyledEntry>> | null = null;
-
 /** Индекс схем по шаблону адреса тайлов слоя. */
-export function loadStyled(): Promise<Record<string, StyledEntry>> {
-    if (!index) {
-        const fallback = fetch(dataUrl("maps/styled/index.json"))
-            .then(r => r.ok ? r.json() : {})
-            .catch(() => ({}));
-        index = Promise.all([fallback, import("./atlas")]).then(([local, { atlas }]) => ({ ...local, ...atlas }));
-    }
-    return index;
-}
-
-/** Сбросить после обновления данных. */
-export function resetStyled() {
-    index = null;
+export async function loadStyled(): Promise<Record<string, StyledEntry>> {
+    return (await import("./atlas")).atlas;
 }
 
 export const styledUrl = (e: StyledEntry) => e.plan && e.box
@@ -57,7 +45,8 @@ function subscribe(fn: () => void) {
 export const usePlanRevision = () => useSyncExternalStore(subscribe, () => revision);
 
 /** Границы картинки на карте: тайл (x, y) зума z занимает пиксели [x·ts, (x+1)·ts] проекции. */
-export function styledBounds(display: MapDisplay, e: StyledEntry): L.LatLngBounds {
+export function styledBounds(display: MapDisplay, e: StyledEntry, tiles = false): L.LatLngBounds {
+    const frame = !tiles && e.artwork ? e.artwork : e;
     const crs = makeCRS(display);
-    return L.latLngBounds(crs.pointToLatLng(L.point(e.x0 * e.ts, e.y0 * e.ts), e.z), crs.pointToLatLng(L.point((e.x0 + e.nx) * e.ts, (e.y0 + e.ny) * e.ts), e.z));
+    return L.latLngBounds(crs.pointToLatLng(L.point(frame.x0 * frame.ts, frame.y0 * frame.ts), frame.z), crs.pointToLatLng(L.point((frame.x0 + frame.nx) * frame.ts, (frame.y0 + frame.ny) * frame.ts), frame.z));
 }

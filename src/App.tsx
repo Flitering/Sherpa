@@ -4,20 +4,21 @@ import { indoor } from "./lib/indoor";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Bundle, GameMode, Player, Task, TaskStatus, Vec3 } from "./types";
+import { loadBundle } from "./lib/bundle";
 import { usePersistentState } from "./lib/store";
-import { activeStops, isPicked, loadout, objectivePoints, taskOnMap, type QuestPick } from "./lib/quests";
+import { activeStops, isPicked, loadout, objectivePoints, taskOnMap, togglePick, type QuestPick } from "./lib/quests";
 import { readExtractsFromShot } from "./lib/extractOcr";
 import { DEFAULT_RAID_SETTINGS, approachJump, dropSpot, planRaids, planWithSpawn, rerouteFrom, type Raid, type RaidPlan, type RaidSettings, type RaidStep } from "./lib/raids";
 import { COOLDOWN_MS, MOVE_M, movedFrom, worthReordering } from "./lib/replan";
 import { DEFAULT_SIM, simFix, simPlace, simStart, simStep, simText, type SimCfg, type SimState } from "./lib/sim";
 import { refineRaids } from "./lib/realRoutes";
 import { loadSvgText, useNavGrid } from "./lib/useNavGrid";
+import { correctedTasks, storyOwner, type Corrections } from "./lib/campaign";
 import { useSticky } from "./lib/sticky";
-import { dataUrl, desktop, desktopDir, type OverlayAction, type OverlayState } from "./lib/desktop";
+import { desktop, desktopDir, type OverlayAction, type OverlayState } from "./lib/desktop";
 import { computeHud, raidOffer, type Guide, type OverlayModel } from "./lib/hudModel";
 import WindowControls from "./components/TitleBar";
 import { UpdateBadge } from "./components/DesktopPanels";
-import { resetStyled } from "./lib/styledMaps";
 import { detailRoute, type DetailRoute } from "./lib/navdetail";
 import { dist as straightDist } from "./lib/route";
 import {
@@ -47,7 +48,7 @@ import { hideTip, loadMarket, MarketContext, refreshMarket, showTip, type Market
 import { scanTaskHistory, watchLogs, type LogState } from "./lib/gamelogs";
 import { applyActiveList, applyTaskEvents, type SyncSummary } from "./lib/progressSync";
 
-type Tab = "quests" | "raids" | "loadout" | "market" | "nav" | "inraid" | "players" | "settings";
+type Tab = "quests" | "story" | "raids" | "loadout" | "market" | "nav" | "inraid" | "players" | "settings";
 type Which = "shots" | "logs";
 
 /** Короткий сигнал о начале рейда. */
@@ -69,7 +70,9 @@ function beep() {
 
 export default function App() {
     const [state, setState] = usePersistentState();
-    const [bundle, setBundle] = useState<Bundle | null>(null);
+    const [original, setBundle] = useState<Bundle | null>(null);
+    const [changes, setChanges] = useSticky<Corrections>("story.positions", {});
+    const bundle = useMemo(() => original && ({ ...original, tasks: correctedTasks(original.tasks,changes) }), [original,changes]);
     const [error, setError] = useState<string | null>(null);
     const [tab, setTab] = useSticky<Tab>("tab", "quests");
     const [focus, setFocus] = useState<MapFocus>();
@@ -128,26 +131,27 @@ export default function App() {
     // плавающий виджет: позиция и компактный режим запоминаются
     const [hudPos, setHudPos] = useSticky<{ x: number; y: number } | null>("hud.pos", null);
     const [hudCompact, setHudCompact] = useSticky("hud.compact", false);
-    /** Номер версии данных: растёт после обновления из tarkov.dev — данные перечитываются. */
+    /** Номер версии цен: растёт после обновления из tarkov.dev. */
     const [dataRev, setDataRev] = useState(0);
     /** Окно-виджет поверх игры (десктоп). */
     const [ovState, setOvState] = useState<OverlayState>({ opacity: 0.6, clickThrough: false, open: false });
     const screenshotKey = state.screenshotKey || "Print Screen";
 
     useEffect(() => {
+        let current = true;
         setBundle(null);
         setError(null);
-        fetch(dataUrl(`data/${state.mode}.json`))
-            .then((r) => {
-                if (!r.ok) throw new Error(`Нет файла данных (${r.status}). Запусти «npm run sync».`);
-                return r.json();
-            })
-            .then((data: Bundle) => {
+        loadBundle(state.mode)
+            .then((data) => {
+                if (!current) return;
                 for (const map of data.maps) calibrateDecks(map.display);
                 setBundle(data);
             })
-            .catch((e) => setError(e.message));
-    }, [state.mode, dataRev]);
+            .catch((e) => {
+                if (current) setError(e.message);
+            });
+        return () => { current = false; };
+    }, [state.mode]);
 
     const gameMap = bundle?.maps.find((m) => m.key === state.mapKey) ?? bundle?.maps[0];
     const mapKey = gameMap?.key ?? "";
@@ -246,10 +250,10 @@ export default function App() {
             const owners = state.players.filter((p) => p.tasks[task.id] === "active");
             if (!owners.length) continue;
             for (const o of task.objectives) {
-                if (!(o.maps.includes(mapKey) || (task.map === mapKey && !o.maps.length))) continue;
+                if (!(o.maps.includes(mapKey) || (!task.chapter && task.map === mapKey && !o.maps.length))) continue;
                 if (objectivePoints(o, mapKey).length && !(o.type === "shoot" && !includeShoot)) continue;
                 if (["giveItem", "giveQuestItem", "taskStatus", "traderLevel", "traderStanding", "skill", "sellItem", "buildWeapon"].includes(o.type)) continue;
-                const who = owners.filter((p) => !p.objectivesDone[o.id]);
+                const who = owners.filter((p) => !p.objectivesDone[o.id] && storyOwner(task,p,o));
                 if (who.length) out.push({ task, text: o.text, players: who });
             }
         }
@@ -257,7 +261,7 @@ export default function App() {
     }, [planBundle, state.players, mapKey, includeShoot]);
 
     const otherTasks = useMemo(
-        () => (planBundle && showOther ? planBundle.tasks.filter((t) => taskOnMap(t, mapKey) && !state.players.some((p) => p.tasks[t.id])) : []),
+        () => (planBundle && showOther ? planBundle.tasks.filter((t) => !t.chapter && taskOnMap(t, mapKey) && !state.players.some((p) => p.tasks[t.id])) : []),
         [planBundle, showOther, mapKey, state.players],
     );
     const gear = useMemo(() => (planBundle ? loadout(planBundle, state.players, mapKey) : null), [planBundle, state.players, mapKey]);
@@ -923,7 +927,7 @@ export default function App() {
     // смена карты сбрасывает выбор точки и приближение к ней
     useEffect(() => {
         setDetailSel(undefined);
-        setFocus(undefined);
+        setFocus(prev => prev?.mapKey === mapKey ? prev : undefined);
     }, [mapKey]);
     useEffect(() => {
         const raid = detailSel ? plan.raids[detailSel.raid] : undefined;
@@ -1073,12 +1077,11 @@ export default function App() {
                 const st = r.steps.find((s) => s.stop.objective.id === objectiveId);
                 if (!st) continue;
                 onSelectStop(st.stop.id, r.index);
-                setTab("quests"); // остаёмся в квестах, карта покажет точку
                 setFocus({ position: st.point, seq: Date.now(), mapKey: mapKeyRef.current });
                 return;
             }
         },
-        [onSelectStop, setTab],
+        [onSelectStop],
     );
 
     return (
@@ -1160,6 +1163,14 @@ export default function App() {
                             follow={follow && !!session}
                             onTakeTask={takeTask}
                             focus={focus}
+                            onCorrect={(id,p) => {
+                                if (id) setChanges(prev => {
+                                    const next = {...prev};
+                                    if (p) next[id] = p; else delete next[id];
+                                    return next;
+                                });
+                                setFocus(undefined);
+                            }}
                             onSelectStop={onSelectStop}
                             onMarkEmpty={session ? markEmpty : undefined}
                             showHazards={showHazards}
@@ -1208,6 +1219,7 @@ export default function App() {
                                 [
                                     ["inraid", session ? "● В рейде" : "В рейде"],
                                     ["quests", "Квесты"],
+                                    ["story", "Сюжет"],
                                     ["raids", `Рейды${plan.raids.length ? ` ${plan.raids.length}` : ""}`],
                                     ["loadout", "Снаряжение"],
                                     ["market", "Барахолка"],
@@ -1229,8 +1241,31 @@ export default function App() {
                             ))}
                         </div>
                         <div className="tab-scroll">
-                            {tab === "quests" && (
+                            {(tab === "quests" || tab === "story") && (
                                 <QuestsTab
+                                    key={tab}
+                                    storyView={tab === "story"}
+                                    raid={raidActive ? raidStartLog : undefined}
+                                    onTrack={(player,task,id) => setState(st => ({...st,players:st.players.map(p =>
+                                        p.id !== player ? p : {...p,storyFocus:{...p.storyFocus,[task]:id}})}))}
+                                    onStoryMap={(mapKey,position,edit) => {
+                                        setState(st => ({...st,mapKey}));
+                                        setFocus({mapKey,position,seq:Date.now(),edit});
+                                    }}
+                                    activePlayer={state.activePlayer}
+                                    onPlanStoryStep={(task, objectiveId, mapKey) => {
+                                        setState(st => ({
+                                            ...st,
+                                            mapKey,
+                                            questPick: isPicked(task, st.questPick) ? st.questPick : togglePick(task, st.questPick),
+                                            players: st.players.map(p => p.id !== st.activePlayer ? p : {
+                                                ...p,
+                                                tasks: { ...p.tasks, [task.id]: "active" },
+                                                storyFocus: { ...p.storyFocus, [task.id]: objectiveId },
+                                            }),
+                                        }));
+                                        setTab("raids");
+                                    }}
                                     bundle={bundle}
                                     players={state.players}
                                     mapKey={mapKey}
@@ -1238,7 +1273,7 @@ export default function App() {
                                     setTaskStatus={setTaskStatus}
                                     toggleObjective={toggleObjectiveOne}
                                     onFocus={doFocus}
-                                    scan={scanEl}
+                                    scan={tab === "quests" ? scanEl : undefined}
                                     stopLabels={stopLabels}
                                     onPickStop={pickStop}
                                     pick={state.questPick}
@@ -1359,10 +1394,7 @@ export default function App() {
                                     historyProgress={historyProgress}
                                     screenshotKey={state.screenshotKey ?? ""}
                                     setScreenshotKey={(k) => setState((st) => ({ ...st, screenshotKey: k }))}
-                                    onDataUpdated={() => {
-                                        resetStyled();
-                                        setDataRev((n) => n + 1);
-                                    }}
+                                    onDataUpdated={() => setDataRev((n) => n + 1)}
                                     players={state.players}
                                     activePlayer={state.activePlayer}
                                     onResetProgress={(id) =>
@@ -1390,15 +1422,7 @@ export default function App() {
                             {tab === "players" && <PlayersTab state={state} setState={setState} />}
                         </div>
                         <footer>
-                            Данные <a href="https://tarkov.dev" target="_blank" rel="noreferrer">tarkov.dev</a> от {new Date(bundle.generatedAt).toLocaleDateString("ru-RU")}
-                            {bundle.questsCheckedAt && (
-                                <>
-                                    {" "}· список квестов{" "}
-                                    <a href="https://tarkov-market.com" target="_blank" rel="noreferrer">
-                                        tarkov-market.com
-                                    </a>
-                                </>
-                            )}{" "}
+                            Встроенные квесты · данные карт <a href="https://tarkov.dev" target="_blank" rel="noreferrer">tarkov.dev</a> от {new Date(bundle.generatedAt).toLocaleDateString("ru-RU")}{" "}
                             · карты{" "}
                             <a href="https://github.com/the-hideout/tarkov-dev-svg-maps" target="_blank" rel="noreferrer">tarkov-dev-svg-maps</a> (CC BY-NC-SA 4.0)
                         </footer>

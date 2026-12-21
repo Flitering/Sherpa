@@ -1,3 +1,4 @@
+import { exitSvg } from "../lib/exitIcon";
 import type { Section } from "../lib/passages";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
@@ -14,10 +15,11 @@ import { classifyHazards, type HazardClasses } from "../lib/hazards";
 import { MapEditor } from "./MapEditor";
 import { usePlanRevision, loadStyled, styledBounds, styledUrl, type StyledEntry } from "../lib/styledMaps";
 import { safeColor } from "../lib/store";
-import { floorIndex, indoor, labLabel, LEVEL_RU } from "../lib/indoor";
+import { floorIndex, indoor, floorLabels, labLabel, LEVEL_RU } from "../lib/indoor";
 import "./indoor.css";
 
 export interface MapFocus {
+    edit?: string;
     position: Vec3;
     seq: number;
     /** Карта, на которой выбрана точка: на другой карте фокус не применяется. */
@@ -49,6 +51,7 @@ interface Props {
     follow: boolean;
     onTakeTask: (taskId: string) => void;
     focus?: MapFocus;
+    onCorrect: (id:string, position?:Vec3) => void;
     onSelectStop: (stopId: string, raid: number) => void;
     /** В рейде: на этом месте предмета нет — убрать место и перестроить маршрут. */
     onMarkEmpty?: (stopId: string, point: Vec3) => void;
@@ -71,7 +74,7 @@ function stairMarker(g: L.LayerGroup, section: Section) {
     L.marker(toLatLng({ x: end[0], z: end[1] }), {
         icon: L.divIcon({ className: "detail-ev stair", html: escapeHtml(section.stair), iconSize: [0, 0] }),
         zIndexOffset: 1500,
-    }).bindTooltip("Лестница " + escapeHtml(section.stair)).addTo(g);
+    }).bindTooltip((section.transition ?? "Лестница") + " · " + escapeHtml(section.stair)).addTo(g);
 }
 
 function MapView(props: Props) {
@@ -261,7 +264,7 @@ function MapView(props: Props) {
             tileSize: (display.tileSize ?? 256) / 2 ** extra, zoomOffset: extra,
             maxNativeZoom: display.maxZoom - extra, maxZoom: Math.max(7, display.maxZoom),
             minNativeZoom: display.minZoom - extra, keepBuffer: 1, updateWhenIdle: true,
-            bounds: styledBounds(display, base.current.styledIdx[floorUrl]), noWrap: true,
+            bounds: styledBounds(display, base.current.styledIdx[floorUrl], true), noWrap: true,
         });
         // За пределами корпуса остаются пустые тайлы с ответом 404.
         // На их месте всегда видна локальная схема.
@@ -315,7 +318,8 @@ function MapView(props: Props) {
     };
 
     // подписи районов: зависят только от «ступени» зума
-    const sizes = useMemo(() => [...new Set(display.labels.map((l) => l.size))].sort((a, b) => b - a), [display]);
+    const labels = useMemo(() => floorLabels(display, floorUrl), [display, floorUrl]);
+    const sizes = useMemo(() => [...new Set(labels.map((l) => l.size))].sort((a, b) => b - a), [labels]);
     const labelMin = sizes[Math.min(Math.max(0, Math.floor(zoom - display.minZoom - 0.5)), sizes.length - 1)] ?? 0;
     useEffect(() => {
         const g = layers.current.labels;
@@ -323,7 +327,7 @@ function MapView(props: Props) {
         g.clearLayers();
         if (!props.showLabels) return;
         // крупные подписи первыми: при наложении остаются они
-        for (const l of [...display.labels].sort((a, b) => b.size - a.size)) {
+        for (const l of [...labels].sort((a, b) => b.size - a.size)) {
             if (l.size < labelMin) continue;
             if (inside && display.key === "the-lab" && !labLabel(l, levels[level]?.name)) continue;
             L.marker(toLatLng(l), {
@@ -336,21 +340,35 @@ function MapView(props: Props) {
                 keyboard: false,
             }).addTo(g);
         }
-        requestAnimationFrame(declutterLabels);
-    }, [props.showLabels, labelMin, display, mapGen, inside, levels, level]);
+    }, [props.showLabels, labels, labelMin, display, mapGen, inside, levels, level]);
+
+    useEffect(() => {
+        if (!props.showLabels) return;
+        const frame = requestAnimationFrame(declutterLabels);
+        return () => cancelAnimationFrame(frame);
+    }, [props.showLabels, labels, labelMin, mapGen, inside, level, props.plan, props.selectedRaid,
+        props.showExtracts, props.availableExtracts, props.section, props.straight, zoom]);
 
     /** Прячет подписи, которые налезают на уже показанные (порядок — по важности). */
     function declutterLabels() {
         const g = layers.current.labels;
         if (!g) return;
         const kept: DOMRect[] = [];
+        const exits = new Set<string>();
+        if (inside) {
+            const pins = ".stop, .stop-alt, .extract, .indoor-exit, .detail-ev, .spawn-pin, .pit";
+            el.current?.querySelectorAll(pins).forEach(pin => {
+                kept.push(pin.getBoundingClientRect());
+                if (pin.matches(".indoor-exit")) exits.add(pin.textContent ?? "");
+            });
+        }
         g.eachLayer((mk) => {
             const span = (mk as L.Marker).getElement()?.firstElementChild as HTMLElement | null;
             if (!span) return;
             span.style.visibility = "";
             const r = span.getBoundingClientRect();
             const hit = kept.some((k) => r.left < k.right + 4 && r.right > k.left - 4 && r.top < k.bottom + 2 && r.bottom > k.top - 2);
-            if (hit) span.style.visibility = "hidden";
+            if (hit || exits.has(span.textContent ?? "")) span.style.visibility = "hidden";
             else kept.push(r);
         });
     }
@@ -398,10 +416,15 @@ function MapView(props: Props) {
         // килбоксы — чёткие блоки, маршрут через них не идёт
         for (const h of hzClasses.killbox) {
             const mine = h.type === "minefield";
-            L.polygon(ll(h.outline!), { className: mine ? "minefield" : "killbox", weight: 2 })
-                .bindTooltip(mine ? "Минное поле — не заходить" : "Килбокс: простреливается снайперами, проход закрыт", { sticky: true })
+            const pit = h.type === "pit";
+            const tip = pit ? "Яма с шипами. Может быть открыта, маршрут идёт в обход."
+                : mine ? "Минное поле — не заходить"
+                : h.type === "hazard" ? "Ловушка — проход закрыт" : "Килбокс: простреливается снайперами, проход закрыт";
+            L.polygon(ll(h.outline!), { className: mine ? "minefield" : pit ? "killbox pit" : "killbox", weight: 2 })
+                .bindTooltip(tip, { sticky: true })
                 .addTo(g);
         }
+        if (gameMap.key === "the-labyrinth") requestAnimationFrame(declutterLabels);
         ensureHatch(lmap.current);
         for (const s of gameMap.stationary) {
             L.marker(toLatLng(s.position), {
@@ -429,9 +452,9 @@ function MapView(props: Props) {
             const cond = e.paid ? " · платный" : e.needsSwitch ? " · нужен рубильник" : "";
             const marker = L.marker(toLatLng(e.position), {
                 icon: L.divIcon({
-                    className: "extract" + (e.faction === "shared" ? " shared" : "") + (chosen ? " chosen" : "") + (off ? " unavailable" : "") + lvl(e.position),
-                    html: chosen ? "EXIT" : "▲",
-                    iconSize: chosen ? [40, 18] : [18, 18],
+                    className: "extract" + (chosen ? " chosen" : "") + (off ? " unavailable" : "") + lvl(e.position),
+                    html: exitSvg,
+                    iconSize: chosen ? [28, 28] : [24, 24],
                 }),
                 keyboard: false,
                 zIndexOffset: chosen ? 900 : 0,
@@ -440,7 +463,9 @@ function MapView(props: Props) {
                 .addTo(g);
             if (inside && !off && !lvl(e.position) && (!props.plan.raids.length || chosen || zoom >= 4)) {
                 marker.unbindTooltip().bindTooltip(escapeHtml(e.name + cond), {
-                    permanent: true, direction: "auto", offset: [10, 0], className: "indoor-exit",
+                    permanent: true, className: "indoor-exit",
+                    direction: gameMap.key === "the-labyrinth" ? (e.paid ? "bottom" : "top") : "auto",
+                    offset: gameMap.key === "the-labyrinth" ? [0, e.paid ? 14 : -14] : [14, 0],
                 });
             }
         }
@@ -521,11 +546,11 @@ function MapView(props: Props) {
                         join(st.stop.id, link);
                     }
                     const m = L.marker(toLatLng(pt.position), {
-                        icon: L.divIcon({ className: "stop-alt" + dim + (done ? " done" : "") + off, html: `<span style="--rc:${color}">${ri + 1}.${si + 1}</span>`, iconSize: [22, 16] }),
+                        icon: L.divIcon({ className: "stop-alt" + (st.stop.task.chapter ? " story-pin" : "") + dim + (done ? " done" : "") + off, html: `<span style="--rc:${color}">${ri + 1}.${si + 1}</span>`, iconSize: [22, 16] }),
                         zIndexOffset: dim ? -100 : 500,
                     });
                     m.bindTooltip(
-                        `<b>${escapeHtml(st.stop.task.name)}</b><br>${escapeHtml(st.stop.objective.text)}<br><span class="muted">Возможное место ${pi + 1} из ${total} — маршрут ведёт к ближайшему${pt.approx ? "<br>место по карте вики, примерно ±10 м" : ""}</span>`,
+                        `<b>${escapeHtml(st.stop.task.name)}</b><br>${escapeHtml(st.stop.objective.text)}<br><span class="muted">Возможное место ${pi + 1} из ${total} — маршрут ведёт к ближайшему${pt.approx ? "<br>приблизительное место по данным сообщества" : ""}</span>`,
                         { direction: "top", offset: [0, -8] },
                     );
                     m.on("click", () => onSelectRef.current(st.stop.id, ri));
@@ -562,7 +587,7 @@ function MapView(props: Props) {
                 const done = props.doneStops.has(s.stop.id);
                 const target = props.targetStop === s.stop.id;
                 const shared = s.stop.players.length > 1;
-                const cls = "stop" + dim + (done ? " done" : "") + (target ? " target" : "") + (shared ? " shared" : "") + lvl(s.point, pt?.top, pt?.bottom);
+                const cls = "stop" + (s.stop.task.chapter ? " story-pin" : "") + dim + (done ? " done" : "") + (target ? " target" : "") + (shared ? " shared" : "") + lvl(s.point, pt?.top, pt?.bottom);
                 const label = `${ri + 1}.${i + 1}`; // всегда «рейд.точка» — так же, как в карточках квестов
                 const who = s.stop.players.map((p) => `<i style="background:${safeColor(p.color)}"></i>`).join("");
                 const places = s.stop.points.length;
@@ -572,11 +597,16 @@ function MapView(props: Props) {
                     icon: L.divIcon({ className: cls, html: `<span style="--rc:${color}">${done ? "✓" : label}</span>${many}<em>${who}</em>`, iconSize: [26, 26] }),
                     zIndexOffset: dim ? 0 : 1000,
                 });
+                if (pt?.landmark) {
+                    L.circleMarker(toLatLng(pt.landmark), {
+                        radius: 5, color: "#ffda86", weight: 2, fillColor: "#201b10", fillOpacity: 0.85,
+                    }).bindTooltip("Ориентир цели · " + escapeHtml(s.stop.objective.text)).addTo(g);
+                }
                 const destination = floorIndex(display, s.point);
                 const floorName = destination === -1 && display.key === "the-lab" ? "1 этаж" : decks.find(d => d.id === destination)?.name;
-                const where = (inside && floorName ? `<br><b>${escapeHtml(floorName)}</b>` : "") +
+                const where = (pt?.landmark ? "<br>Точка подхода. Цель отмечена кружком." : "") + (inside && floorName ? `<br><b>${escapeHtml(floorName)}</b>` : "") +
                     (places > 1 ? `<br><span class="muted">Одно из ${places} возможных мест, ближайшее по маршруту</span>` : "") +
-                    (pt?.approx ? `<br><span class="muted">место по карте вики, примерно ±10 м</span>` : "");
+                    (pt?.approx ? `<br><span class="muted">приблизительное место по данным сообщества</span>` : "");
                 m.bindTooltip(`<b>${escapeHtml(s.stop.task.name)}</b><br>${escapeHtml(s.stop.objective.text)}${where}`, { direction: "top", offset: [0, -12] });
                 m.on("click", () => onSelectRef.current(s.stop.id, ri));
                 if (canEmpty && !done && places > 1) emptyPopup(m, s.stop.id, s.point, s.stop.task.name, places);
@@ -702,6 +732,21 @@ function MapView(props: Props) {
         }
     }, [props.detail, props.follow, currentSvgLayer, gameMap.key, useTile]);
 
+    const edit = props.focus?.mapKey === gameMap.key ? props.focus.edit : undefined;
+    const draft = useRef<Vec3 | undefined>(undefined);
+    useEffect(() => {
+        const m = lmap.current;
+        const pos = props.focus?.position;
+        if (!m || !edit || !pos) return;
+        draft.current = pos;
+        const marker = L.marker(toLatLng(pos), {
+            icon: L.divIcon({className:"story-drag",html:"◆",iconSize:[32,32]}),
+            draggable:true, zIndexOffset:3000,
+        }).addTo(m);
+        marker.on("dragend", () => { draft.current = {...fromLatLng(marker.getLatLng()),y:pos.y}; });
+        return () => { marker.remove(); };
+    }, [edit, props.focus, mapGen]);
+
     // ---- фокус ----
     // только по новому выбору (seq) и только на своей карте: раньше смена карты (и её зума)
     // повторно запускала перелёт к точке прошлой карты — на новой там пусто
@@ -711,6 +756,7 @@ function MapView(props: Props) {
         if (!f || !lmap.current || f.seq === focusSeq.current || f.mapKey !== gameMap.key) return;
         focusSeq.current = f.seq;
         if (inside) setLevel(floorIndex(display, f.position));
+        else if (f.edit) setLevel(levels.findIndex(l => l.extents && onLevel(f.position,l.extents)));
         lmap.current.flyTo(toLatLng(f.position), Math.max(lmap.current.getZoom(), display.maxZoom - 1), { duration: 0.6 });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [props.focus, gameMap.key]);
@@ -718,6 +764,18 @@ function MapView(props: Props) {
     return (
         <div className={inside ? "map-wrap indoor-map" : "map-wrap"}>
             <div ref={el} className="leaflet-host" key={gameMap.key + style} />
+            {edit && <div className="story-correct">
+                <strong>Перетащите ромб на нужное место</strong>
+                <button onClick={() => {
+                    if (!draft.current) return;
+                    const range = levels[level]?.extents?.[0]?.height;
+                    const y = range ? Math.max(range[0]+.05,Math.min(range[1]-.05,draft.current.y)) :
+                        display.key === "icebreaker" ? 19.2 : inside ? 0 : draft.current.y;
+                    props.onCorrect(edit,{...draft.current,y});
+                }}>Сохранить</button>
+                <button onClick={()=>props.onCorrect(edit)}>Исходная точка</button>
+                <button onClick={()=>props.onCorrect("")}>Закрыть</button>
+            </div>}
             {inside && <div className="indoor-panel">
                 <div className="indoor-title">{gameMap.name}</div>
                 {display.key === "icebreaker" ? <div className="deck">

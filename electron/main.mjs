@@ -12,14 +12,13 @@
 // С процессом игры приложение не взаимодействует: не читает память, не внедряется,
 // не нажимает клавиши. Сочетания клавиш регистрируются в Windows, а не в игре.
 
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, net, Notification, protocol, safeStorage, shell, screen, Tray } from "electron";
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, net, Notification, protocol, shell, screen, Tray } from "electron";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { initPriceCheck } from "./pricecheck.mjs";
-import { styleMaps } from "./stylemaps.mjs";
 import { initUpdater } from "./updater.mjs";
 import { CSP, hardenApp, openExternalSafe, originOf } from "./security.mjs";
 
@@ -36,7 +35,7 @@ const PUBLIC = path.join(ROOT, "public");
 // отдельный профиль (для автотестов и второй копии приложения)
 if (process.env.SHERPA_USER_DIR) app.setPath("userData", process.env.SHERPA_USER_DIR);
 const USER = app.getPath("userData");
-const USER_DATA = path.join(USER, "content"); // свежие данные tarkov.dev: data/*.json, maps/svg/*.svg
+const USER_DATA = path.join(USER, "content"); // свежие цены и кэш иконок
 const SETTINGS_FILE = path.join(USER, "settings.json");
 
 app.setAppUserModelId("app.sherpa.tarkov");
@@ -68,7 +67,6 @@ let settings = {
     paths: { screenshots: null, logs: null },
     prefs: { closeToTray: true },
     hotkeys: {}, // переназначенные сочетания: действие → «Ctrl+Shift+P», "" — выключено
-    tmKey: null, // API-ключ tarkov-market, зашифрованный safeStorage (base64)
 };
 try {
     const saved = JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf8"));
@@ -80,47 +78,6 @@ let saveTimer = null;
 function saveSettings() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => fsp.mkdir(USER, { recursive: true }).then(() => fsp.writeFile(SETTINGS_FILE, JSON.stringify(settings, null, 2))).catch(() => {}), 400);
-}
-
-// ---------------- ключ tarkov-market ----------------
-
-function tmKey() {
-    if (!settings.tmKey) return null;
-    try {
-        return safeStorage.decryptString(Buffer.from(settings.tmKey, "base64"));
-    } catch {
-        return null; // профиль Windows сменился — ключ придётся ввести заново
-    }
-}
-
-const MARKET_QUESTS_FILE = () => path.join(USER_DATA, "market-quests.json");
-function marketQuestsCachedAt() {
-    try {
-        return JSON.parse(fs.readFileSync(MARKET_QUESTS_FILE(), "utf8")).generatedAt ?? null;
-    } catch {
-        return null;
-    }
-}
-
-/** Список квестов tarkov-market для обновления данных: свежий (есть ключ), прошлый скачанный или встроенный (undefined). */
-async function freshMarketQuests(log) {
-    const key = tmKey();
-    if (key) {
-        try {
-            const { fetchMarketQuests } = await import(pathToFileURL(path.join(ROOT, "scripts", "sync-market-quests.mjs")).href);
-            const list = await fetchMarketQuests({ key, fetch: (u, i) => net.fetch(u, i), log });
-            await fsp.mkdir(USER_DATA, { recursive: true });
-            await fsp.writeFile(MARKET_QUESTS_FILE(), JSON.stringify(list));
-            return list;
-        } catch (err) {
-            log("Список квестов tarkov-market не обновлён: " + err.message);
-        }
-    }
-    try {
-        return JSON.parse(await fsp.readFile(MARKET_QUESTS_FILE(), "utf8"));
-    } catch {
-        return undefined;
-    }
 }
 
 // ---------------- протокол app:// — интерфейс и данные ----------------
@@ -181,8 +138,8 @@ function registerAppProtocol() {
         let rel = decodeURIComponent(url.pathname).replace(/^\/+/, "") || "index.html";
         const icon = /^icons\/([0-9a-f]{24})\.webp$/.exec(rel);
         if (icon) return gridIcon(icon[1]);
-        // данные и карты: сначала свежая копия пользователя, затем то, что пришло с приложением
-        const bases = rel.startsWith("data/") || rel.startsWith("maps/") ? [USER_DATA, DIST, PUBLIC] : [DIST];
+        // Цены из профиля имеют приоритет; встроенные карты всегда берём из сборки.
+        const bases = rel.startsWith("data/") ? [USER_DATA, DIST, PUBLIC] : [DIST];
         for (const base of bases) {
             const file = inside(base, rel);
             if (!file) continue;
@@ -710,7 +667,7 @@ function registerIpc() {
     // данные tarkov.dev
     let syncing = null;
     handle("data:sync", MAIN, async (e, modes) => {
-        // одно обновление за раз; режимы — только известные
+        // одно обновление цен за раз; режимы — только известные
         if (syncing) return syncing;
         modes = Array.isArray(modes) ? modes.filter((m) => m === "regular" || m === "pve") : undefined;
         syncing = runSync(e, modes).finally(() => (syncing = null));
@@ -719,46 +676,17 @@ function registerIpc() {
     async function runSync(e, modes) {
         const send = (m) => e.sender.send("data:progress", m);
         const { syncData } = await import(pathToFileURL(path.join(ROOT, "scripts", "sync-data.mjs")).href);
-        const marketQuests = await freshMarketQuests(send);
         await syncData({
-            marketQuests,
             outData: path.join(USER_DATA, "data"),
-            outSvg: path.join(USER_DATA, "maps", "svg"),
             modes,
-            forceSvg: true,
             fetch: (url, init) => net.fetch(url, init), // сеть Chromium — как в браузере
             log: send,
         });
-        // схемы растровых карт — по свежим данным
-        await styleMaps({ dataDir: path.join(USER_DATA, "data"), outDir: path.join(USER_DATA, "maps", "styled"), seedDir: path.join(DIST, "maps", "styled"), fetch: (u) => net.fetch(u), log: send }).catch((err) =>
-            send("Схемы карт: " + err.message),
-        );
         settings.lastSync = Date.now();
         saveSettings();
         return settings.lastSync;
     }
-    handle("data:info", MAIN, () => ({ lastSync: settings.lastSync ?? null, hasUserData: exists(path.join(USER_DATA, "data", "regular.json")) }));
-
-    // API-ключ tarkov-market: в окно не возвращается — только «задан» и последние символы
-    handle("tm:info", MAIN, () => {
-        const key = tmKey();
-        return { set: !!key, tail: key ? key.slice(-4) : null, canEncrypt: safeStorage.isEncryptionAvailable(), questsAt: marketQuestsCachedAt() };
-    });
-    handle("tm:set", MAIN, async (_e, key) => {
-        if (key === null) {
-            settings.tmKey = null;
-            saveSettings();
-            return { characters: [] };
-        }
-        if (typeof key !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(key.trim())) throw new Error("Ключ выглядит неправильно: латинские буквы и цифры, 16–128 символов");
-        if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows не даёт зашифровать ключ — сохранить его нельзя");
-        const { marketCharacters } = await import(pathToFileURL(path.join(ROOT, "scripts", "sync-market-quests.mjs")).href);
-        // сначала проверка ключа: в настройки попадает только рабочий
-        const characters = await marketCharacters({ key: key.trim(), fetch: (u, i) => net.fetch(u, i) });
-        settings.tmKey = safeStorage.encryptString(key.trim()).toString("base64");
-        saveSettings();
-        return { characters };
-    });
+    handle("data:info", MAIN, () => ({ lastSync: settings.lastSync ?? null, hasUserData: exists(path.join(USER_DATA, "data", "regular-market.json")) }));
 
     // горячие клавиши
     const sendHotkeys = () => broadcast("hotkeys:state", hotkeysState());

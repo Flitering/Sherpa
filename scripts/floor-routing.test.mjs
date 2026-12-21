@@ -1,7 +1,7 @@
 // node --experimental-strip-types --test scripts/floor-routing.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calibrateDecks, PassageGraph, stairs, doorDistance } from "../src/lib/passages.ts";
+import { calibrateDecks, PassageGraph, stairs, oneWayPassages, doorDistance } from "../src/lib/passages.ts";
 import { visible } from "../src/lib/visible.ts";
 
 test("Замкнутая стена, дверь и запрет срезать угол", () => {
@@ -52,9 +52,11 @@ test("Выбор доступной лестницы с учётом обход�
 
 test("Ледокол не соединён с закрытой лестницей, Лабиринт одноуровневый", () => {
     const links = stairs("icebreaker");
-    assert.equal(links.filter(([a]) => a.z > 0).length, 7);
+    assert.equal(links.filter(([a,b]) => a.z > 0 && b.y < 37.6).length, 7);
     assert.equal(links.filter(([a]) => a.z < 0).length, 2);
-    assert.ok(links.flat().every(p => p.y < 37.6));
+    const outside = links.filter(([,b]) => b.y >= 39);
+    assert.deepEqual(outside.map(([a,b])=>[a.y,b.y]), [[36,39],[39,42],[36,39],[39,42],[42,45]]);
+    assert.ok(outside.flat().every(p => Math.abs(p.x) > 4 && p.z < 38));
     assert.deepEqual(stairs("the-labyrinth"), []);
 });
 
@@ -74,4 +76,28 @@ test("Спавн и выход Ледокола попадают на тайлы
     calibrateDecks(d);
     assert.deepEqual(d.transform, [1, 127, 1, 127]);
     assert.equal(d.layers[0].extents.length, 1);
+});
+
+test("Люк работает только вниз, дверь из рубки только наружу", () => {
+    const links = oneWayPassages("icebreaker");
+    const graph = new PassageGraph(0, [], links);
+    graph.solve();
+    assert.deepEqual(links.map(([a,b])=>[a.y,b.y]), [[45,42],[42,42]]);
+    for(const i of [0,2]) {
+        assert.deepEqual(graph.route(i,i+1),[i,i+1]);
+        assert.equal(graph.route(i+1,i),null);
+    }
+    assert.deepEqual(oneWayPassages("the-lab"),[]);
+});
+
+test("Все девять ям Лабиринта совпадают с разметкой SVG", async () => {
+    const { labyrinthPits } = await import("../src/lib/pits.ts");
+    const { readFileSync } = await import("node:fs");
+    const svg = readFileSync(new URL("../src/maps/Labyrinth.svg",import.meta.url),"utf8");
+    const pits = labyrinthPits();
+    assert.equal(new Set(pits.map(p=>p.position.x+","+p.position.z)).size,9);
+    for (const {position:{x,z},outline} of pits) {
+        assert.ok(svg.includes("translate("+Math.round(z*10)+" "+Math.round(x*10)+")"));
+        assert.ok(outline.every(([a,b])=>Math.abs(a-x)>1.7 && Math.abs(b-z)>1.7));
+    }
 });

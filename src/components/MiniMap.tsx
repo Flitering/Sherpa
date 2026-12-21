@@ -1,3 +1,4 @@
+import { drawExit } from "../lib/exitIcon";
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import type { MapDisplay } from "../types";
@@ -202,14 +203,7 @@ export default function MiniMap({ display, mapKey, color, fix, points, guide, ex
             ctx.save();
             ctx.translate(ex, ey);
             ctx.rotate(-rot);
-            ctx.fillStyle = "#86a957";
-            ctx.font = `800 ${11 * lw}px 'Roboto Condensed', sans-serif`;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.strokeStyle = "#000";
-            ctx.lineWidth = 3 * lw;
-            ctx.strokeText("EXIT", 0, 0);
-            ctx.fillText("EXIT", 0, 0);
+            drawExit(ctx, lw * .9);
             ctx.restore();
         }
         // точки маршрута

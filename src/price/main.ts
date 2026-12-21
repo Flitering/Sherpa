@@ -9,6 +9,7 @@ import "@fontsource/roboto-condensed/400.css";
 import "@fontsource/roboto-condensed/700.css";
 import "./price.css";
 import { dataUrl, desktop, type PriceScan } from "../lib/desktop";
+import { loadBundle } from "../lib/bundle";
 import { advise, loadMarket, rub, type Market, type MarketItem } from "../lib/market";
 import { bestInLine, normalize, ocrOptions, similarity } from "../lib/ocr";
 import { findHoverCell, fits, hoverMiss, IconIndex, isHoverBg, makeSig } from "./iconscan";
@@ -364,7 +365,7 @@ async function ensureData() {
     if (market && mode === m) return;
     mode = m;
     market = await loadMarket(m);
-    bundle = await (await fetch(dataUrl(`data/${m}.json`))).json();
+    bundle = await loadBundle(m);
     index = [];
     grams = new Map();
     for (const it of market.list) {

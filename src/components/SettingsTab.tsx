@@ -202,8 +202,6 @@ export default function SettingsTab(p: Props) {
 
             {desktop && <DataPanel onUpdated={p.onDataUpdated} />}
 
-            <MarketKeyPanel />
-
             {desktop && <AppPanel />}
         </div>
     );
@@ -251,82 +249,7 @@ function ResetPanel({ players, activePlayer, onReset }: { players: Player[]; act
     );
 }
 
-/** API-ключ tarkov-market: свежий список квестов при «Обновить данные». */
-function MarketKeyPanel() {
-    const [info, setInfo] = useState<{ set: boolean; tail: string | null; canEncrypt: boolean; questsAt: string | null }>();
-    const [value, setValue] = useState("");
-    const [busy, setBusy] = useState(false);
-    const [note, setNote] = useState<{ text: string; warn?: boolean }>();
-    useEffect(() => {
-        desktop?.tarkovMarket.info().then(setInfo);
-    }, []);
-    const save = async (key: string | null) => {
-        setBusy(true);
-        setNote(undefined);
-        try {
-            const r = await desktop!.tarkovMarket.setKey(key);
-            setValue("");
-            setInfo(await desktop!.tarkovMarket.info());
-            setNote({
-                text: key
-                    ? `Ключ принят и сохранён. Персонажи: ${r.characters.map((c) => `${c.name} (${c.gameMode})`).join(", ") || "нет"}. Список квестов обновится при «Обновить данные».`
-                    : "Ключ удалён.",
-            });
-        } catch (e) {
-            // текст ошибки из главного процесса приходит с префиксом IPC
-            setNote({ text: (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ""), warn: true });
-        } finally {
-            setBusy(false);
-        }
-    };
-    return (
-        <>
-            <div className="panel-title">
-                <span>API tarkov-market</span>
-                <small>{info?.set ? `ключ …${info.tail}` : "ключ не задан"}</small>
-            </div>
-            <p className="hint">
-                Нужен PRO-аккаунт <a href="https://tarkov-market.com/ru/dev/api" target="_blank" rel="noreferrer">tarkov-market</a>. С ключом «Обновить данные» заодно скачивает
-                свежий список квестов, которые есть в игре: удалённые квесты пропадают, новые и сюжетные главы появляются. Без ключа используется список, встроенный в
-                приложение{info?.questsAt ? ` (последний скачанный — ${new Date(info.questsAt).toLocaleDateString("ru-RU")})` : ""}.
-            </p>
-            {desktop ? (
-                <>
-                    <div className="row">
-                        <input
-                            type="password"
-                            className="grow"
-                            autoComplete="off"
-                            spellCheck={false}
-                            placeholder={info?.set ? "новый ключ — заменит сохранённый" : "API-ключ"}
-                            value={value}
-                            onChange={(e) => setValue(e.target.value)}
-                            onKeyDown={(e) => e.key === "Enter" && value.trim() && save(value.trim())}
-                        />
-                        <button className="primary" disabled={busy || !value.trim()} onClick={() => save(value.trim())}>
-                            {busy ? "Проверяю…" : "Сохранить"}
-                        </button>
-                        {info?.set && (
-                            <button disabled={busy} onClick={() => save(null)}>
-                                Удалить
-                            </button>
-                        )}
-                    </div>
-                    <p className="hint">
-                        Ключ хранится только на этом компьютере, зашифрованным средствами Windows, и отправляется только на api.tarkov-market.app. Он даёт доступ к прогрессу
-                        твоих персонажей на сайте — не показывай его другим.
-                    </p>
-                    {info && !info.canEncrypt && <div className="hint warn">Windows не даёт зашифровать ключ — сохранить его не получится.</div>}
-                </>
-            ) : (
-                <p className="hint">Ключ вводится в приложении Sherpa для Windows — в браузерной версии данные не обновляются.</p>
-            )}
-            {note && <div className={"sync-note" + (note.warn ? " warn" : "")}>{note.text}</div>}
-        </>
-    );
-}
-
-/** Обновление данных tarkov.dev (квесты, цены, карты) прямо из приложения. */
+/** Обновление цен tarkov.dev прямо из приложения. */
 function DataPanel({ onUpdated }: { onUpdated: () => void }) {
     const [info, setInfo] = useState<{ lastSync: number | null; hasUserData: boolean }>();
     const [busy, setBusy] = useState(false);
@@ -338,10 +261,10 @@ function DataPanel({ onUpdated }: { onUpdated: () => void }) {
     return (
         <>
             <div className="panel-title">
-                <span>Данные tarkov.dev</span>
-                <small>{info?.lastSync ? `обновлено ${new Date(info.lastSync).toLocaleString("ru-RU")}` : "встроенные"}</small>
+                <span>Цены tarkov.dev</span>
+                <small>{info?.lastSync ? `обновлено ${new Date(info.lastSync).toLocaleString("ru-RU")}` : "нет обновлений"}</small>
             </div>
-            <p className="hint">Квесты, цены и карты меняются с патчами игры. Обновление занимает около минуты.</p>
+            <p className="hint">Карты и квесты входят в сборку Sherpa.</p>
             <button
                 disabled={busy}
                 onClick={async () => {
@@ -358,7 +281,7 @@ function DataPanel({ onUpdated }: { onUpdated: () => void }) {
                     }
                 }}
             >
-                {busy ? "⏳ Обновляю…" : "⟳ Обновить данные"}
+                {busy ? "⏳ Обновляю…" : "⟳ Обновить цены"}
             </button>
             {log.length > 0 && <pre className="raw">{log.join("\n")}</pre>}
         </>

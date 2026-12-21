@@ -26,7 +26,7 @@ export function inferCompleted(bundle: Bundle, tasks: Player["tasks"]): { tasks:
         if (seen.has(id)) continue;
         seen.add(id);
         for (const r of byId.get(id)?.requires ?? []) {
-            if (!r.status.includes("complete")) continue;
+            if (r.orGroup || r.aliases?.length || !r.status.every((status) => status === "complete")) continue;
             if (out[r.task] !== "done") {
                 out[r.task] = "done";
                 added++;

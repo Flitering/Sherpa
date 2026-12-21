@@ -1,5 +1,6 @@
 // Логика квестов: доступность, цели на карте, что взять с собой.
 
+import { storyOwner } from "./campaign";
 import type { Bundle, Objective, Player, Task, Vec3 } from "../types";
 
 export const OBJECTIVE_LABEL: Record<string, string> = {
@@ -22,6 +23,7 @@ export const OBJECTIVE_LABEL: Record<string, string> = {
     taskStatus: "Квест",
     sellItem: "Продать",
     dialogue: "Диалог",
+    taskStep: "Цель",
 };
 
 // ---------- выбор квестов для плана ----------
@@ -64,23 +66,31 @@ export function statusOf(p: Player, taskId: string) {
 export function isAvailable(task: Task, p: Player): boolean {
     if (p.tasks[task.id]) return false;
     if (task.minPlayerLevel > p.level) return false;
-    return task.requires.every((r) => {
-        const s = p.tasks[r.task];
-        if (r.status.includes("complete") && s === "done") return true;
-        if (r.status.includes("active") && (s === "active" || s === "done")) return true;
+    const meets = (r: Task["requires"][number]) => {
         // Требование «провален» нельзя проверить без игры — не блокируем.
-        return r.status.every((x) => x === "failed");
-    });
+        if (r.status.every((x) => x === "failed")) return true;
+        return [r.task, ...(r.aliases ?? [])].some((id) => {
+            const s = p.tasks[id];
+            if (s === "done") return r.status.includes("complete") || r.status.includes("active");
+            return s === "active" && r.status.includes("active");
+        });
+    };
+    const groups = new Map<string, boolean>();
+    for (const r of task.requires) {
+        if (r.orGroup) groups.set(r.orGroup, groups.get(r.orGroup) || meets(r));
+        else if (!meets(r)) return false;
+    }
+    return [...groups.values()].every(Boolean);
 }
 
 /** Квест относится к карте: указана карта или у целей есть зоны на ней. */
 export function taskOnMap(task: Task, mapKey: string): boolean {
-    if (task.map === mapKey) return true;
+    if (task.map === mapKey || task.maps?.includes(mapKey)) return true;
     return task.objectives.some((o) => o.maps.includes(mapKey));
 }
 
 /** Точки цели на карте. Любая из них подходит (альтернативы). */
-export function objectivePoints(o: Objective, mapKey: string): { position: Vec3; outline?: [number, number][]; top?: number; bottom?: number; kind: "zone" | "item"; approx?: boolean }[] {
+export function objectivePoints(o: Objective, mapKey: string): { position: Vec3; landmark?: Vec3; outline?: [number, number][]; top?: number; bottom?: number; kind: "zone" | "item"; approx?: boolean }[] {
     const out: ReturnType<typeof objectivePoints> = [];
     for (const z of o.zones ?? []) if (z.map === mapKey) out.push({ ...z, kind: "zone" });
     for (const l of o.locations ?? []) if (l.map === mapKey) for (const p of l.positions) out.push({ position: p, kind: "item", approx: l.approx });
@@ -106,7 +116,7 @@ export function activeStops(bundle: Bundle, players: Player[], mapKey: string, i
             if (o.type === "shoot" && !includeShoot) continue;
             const points = objectivePoints(o, mapKey);
             if (!points.length) continue;
-            const who = owners.filter((p) => !p.objectivesDone[o.id]);
+            const who = owners.filter((p) => !p.objectivesDone[o.id] && storyOwner(task,p,o));
             if (!who.length) continue;
             byId.set(o.id, { id: o.id, task, objective: o, players: who, points });
         }
@@ -159,7 +169,7 @@ export function loadout(bundle: Bundle, players: Player[], mapKey: string): Load
         if (!owners.length) continue;
 
         for (const o of task.objectives) {
-            const who = owners.filter((p) => !p.objectivesDone[o.id]);
+            const who = owners.filter((p) => !p.objectivesDone[o.id] && storyOwner(task,p,o));
             if (!who.length) continue;
             const reason = { task, objective: o, players: who };
             const here = o.maps.includes(mapKey) || objectivePoints(o, mapKey).length > 0;

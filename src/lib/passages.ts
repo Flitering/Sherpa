@@ -6,6 +6,7 @@ export type Section = {
     points: [number, number][];
     length: number;
     stair?: string;
+    transition?: "Люк" | "Дверь" | "Трап";
     door?: number;
 };
 export type IndoorPath = { points: Section["points"]; sections: Section[]; length: number };
@@ -45,9 +46,27 @@ export function stairs(key: string): Stair[] {
         for (const x of [9, -9]) {
             links.push([{ x, y: 19.2, z: -24.1 }, { x, y: 20.5, z: -26.8 }]);
         }
+        // Наружные трапы по планам 12–15. На 13-й палубе закрыт
+        // центральный пролёт, но открыт обход по внешней галерее.
+        for (const side of [1, -1]) {
+            links.push(
+                [{x:side*8.6, y:36, z:19.5}, {x:side*8.6, y:39, z:24}],
+                [{x:side*9.25, y:39, z:32.7}, {x:side*9.25, y:42, z:36.7}],
+            );
+        }
+        links.push([{x:6.95, y:42, z:36.8}, {x:4.6, y:45, z:32.2}]);
         return links;
     }
     return [];
+}
+
+// С крыши прыгаем внутрь после отогрева люка. Обратно выходим
+// через дверь на наружную площадку, даже если код входа неизвестен.
+export function oneWayPassages(key: string): Stair[] {
+    return key === "icebreaker" ? [
+        [{x:-1.55, y:45, z:36}, {x:-1.55, y:42, z:36.8}],
+        [{x:7.55, y:42, z:39.6}, {x:7.55, y:42, z:38}],
+    ] : [];
 }
 
 // Только площадки могут быть промежуточными вершинами. Цели рейда
@@ -60,25 +79,29 @@ export class PassageGraph {
 
     private readonly count: number;
 
-    constructor(count: number, links: Stair[]) {
+    constructor(count: number, links: Stair[], oneWay: Stair[] = []) {
         this.count = count;
-        const n = this.size = count + links.length * 2;
+        const n = this.size = count + (links.length + oneWay.length) * 2;
         this.dist = new Float64Array(n * n).fill(Infinity);
         this.len = new Float64Array(n * n).fill(Infinity);
         this.next = new Int32Array(n * n).fill(-1);
         for (let i = 0; i < n; i++) this.connect(i, i, 0, 0);
-        links.forEach(([a, b], i) => {
+        [...links, ...oneWay].forEach(([a, b], i) => {
             const m = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-            this.connect(count + 2 * i, count + 2 * i + 1, m * 2, m);
+            this.connect(count + 2 * i, count + 2 * i + 1, m * 2, m, i < links.length);
         });
     }
 
-    connect(a: number, b: number, cost: number, meters: number) {
+    connect(a: number, b: number, cost: number, meters: number, reverse = true) {
         const ab = a * this.size + b, ba = b * this.size + a;
-        this.dist[ab] = this.dist[ba] = cost;
-        this.len[ab] = this.len[ba] = meters;
+        this.dist[ab] = cost;
+        this.len[ab] = meters;
         this.next[ab] = b;
-        this.next[ba] = a;
+        if (reverse) {
+            this.dist[ba] = cost;
+            this.len[ba] = meters;
+            this.next[ba] = a;
+        }
     }
 
     solve() {

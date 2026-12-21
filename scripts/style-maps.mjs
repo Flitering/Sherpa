@@ -1,5 +1,5 @@
 // Перекраска растровых карт в стиль схем (нужен Chromium для работы с картинками — запускается через Electron).
-// npm run sync делает это сам; отдельно: npx electron scripts/style-maps.mjs [--force]
+// Для пересборки атласа: npx electron scripts/style-maps.mjs [--force]
 import { app, net } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 app.whenReady().then(async () => {
     try {
         await styleMaps({
-            dataDir: path.join(ROOT, "public", "data"),
+            dataDir: path.join(ROOT, "assets", "maps"),
             outDir: path.join(ROOT, "public", "maps", "styled"),
             fetch: (u) => net.fetch(u),
             log: (m) => console.log(m),

@@ -18,7 +18,7 @@ export function originOf(url) {
 }
 
 /** Сайты, которые можно открыть во внешнем браузере из приложения. */
-const EXTERNAL_HOSTS = ["tarkov.dev", "github.com", "escapefromtarkov.fandom.com", "creativecommons.org", "tarkovbot.eu", "tarkov-market.com", "nodejs.org"];
+const EXTERNAL_HOSTS = ["tarkov.dev", "github.com", "escapefromtarkov.fandom.com", "creativecommons.org", "tarkovbot.eu", "nodejs.org"];
 
 export function openExternalSafe(url) {
     try {

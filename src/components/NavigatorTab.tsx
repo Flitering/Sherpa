@@ -45,7 +45,7 @@ export default function NavigatorTab(p: Props) {
                     настроить
                 </button>
             </div>
-            <p className="hint">Папки игры, логи, цена по наведению, обновление данных и ключ tarkov-market — на вкладке «Настройки».</p>
+            <p className="hint">Папки игры, логи, цена по наведению и обновление цен — на вкладке «Настройки».</p>
 
             <div className="panel-title">
                 <span>Виджет поверх игры</span>

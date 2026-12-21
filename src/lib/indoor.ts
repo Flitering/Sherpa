@@ -33,6 +33,30 @@ export function labLabel(label: MapLabel, floor: string | undefined) {
     return low <= height && height <= high;
 }
 
+// Подписи хранятся в игровых метрах. На старых комплектах этих ориентиров нет.
+export function floorLabels(display: MapDisplay, url?: string): MapLabel[] {
+    if (display.labels.length || !url) return display.labels;
+    const label = (text: string, x: number, z: number, size = 70) => ({ text, x, z, size, rotation: 0 });
+    if (display.key === "the-labyrinth") return [
+        label("Центральный зал", 2.5, 22), label("Западный тоннель", -9, -33, 40),
+        label("Галерея", 9, 28, 40), label("Восточный тоннель", 8, 62, 40),
+    ];
+    if (display.key !== "icebreaker") return display.labels;
+    const deck = Number(url.split("/").at(-4)?.slice(0, 2));
+    const cabins = label("Каюты", 6.6, 28);
+    const marks = [
+        label("Пункт управления", 0, -19), label("Машинное отделение", 0, -10),
+        label("Верхний ярус", 4, -24), label("Нижние насосы", 0, -24),
+        label("Топливные насосы", 4, -24), label("Склад", 0, 28),
+        label("Лазарет", 0, 29), label("Вертолётная площадка", 0, -48),
+        label("Спортзал и столовая", 0, 30), cabins, cabins, label("Каюты", 0, 16),
+        label("Офицерские каюты", 0, 45), label("Наружная галерея", 0, 45),
+        label("Мостик", 0, 40), label("Крыша мостика", 0, 41),
+    ];
+    if (deck === 7) return [marks[deck], label("Лестница 06 / 08", 0, 46)];
+    return marks[deck] ? [marks[deck]] : [];
+}
+
 export const LEVEL_RU: Record<string, string> = {
     "2nd Floor": "2 этаж",
     "3rd Floor": "3 этаж",
@@ -51,7 +75,7 @@ export const LEVEL_RU: Record<string, string> = {
     "Accommodation (mid)": "Каюты (сред.)",
     "Accommodation (upper)": "Каюты (верх)",
     "Officers' Deck": "Палуба офицеров",
-    "Stairs (blocked)": "Лестница (закрыта)",
+    "Stairs (blocked)": "Наружная галерея",
     Bridge: "Мостик",
     "Bridge Roof": "Крыша мостика",
     "Control Room": "Пункт управления",

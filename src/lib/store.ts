@@ -129,6 +129,7 @@ function sanitizePlayers(s: AppState) {
             color: safeColor(p.color),
             level: Math.min(79, Math.max(1, Number(p.level) || 1)),
             tasks: p.tasks && typeof p.tasks === "object" ? p.tasks : {},
+            storyFocus: p.storyFocus && typeof p.storyFocus === "object" ? p.storyFocus : {},
             objectivesDone: p.objectivesDone && typeof p.objectivesDone === "object" ? p.objectivesDone : {},
         }));
     if (!s.players.some((p) => p.id === s.activePlayer)) s.activePlayer = s.players[0]?.id;

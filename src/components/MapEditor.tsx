@@ -34,6 +34,7 @@ function Shape({ edit: e, active, select }: { edit: Edit; active?: boolean; sele
 
 export function MapEditor({ entry, title, close }: { entry: StyledEntry; title: string; close: (saved: boolean) => void }) {
     const { file } = entry, box = entry.box!;
+    const image = entry.artwork?.box ?? box;
     const [x,y,w,h] = entry.focus ?? box;
     const fit: Box = [x-w*.04,y-h*.04,w*1.08,h*1.08];
     const picker = useRef<HTMLInputElement>(null);
@@ -180,7 +181,7 @@ export function MapEditor({ entry, title, close }: { entry: StyledEntry; title: 
                     onWheel={e => zoom(e.deltaY > 0 ? 1.2 : 1/1.2, point(e.clientX,e.clientY))}
                     onPointerDown={start} onPointerMove={e => move(e)} onPointerUp={e => move(e,true)}
                     onLostPointerCapture={() => { gesture.current = null; setDraft(undefined); }}>
-                    <image href={entry.plan} x={box[0]} y={box[1]} width={box[2]} height={box[3]} pointerEvents="none"/>
+                    <image href={entry.plan} x={image[0]} y={image[1]} width={image[2]} height={image[3]} pointerEvents="none"/>
                     {edits.map((edit,i) => <Shape key={i} edit={edit} active={selected === i} select={tool === "pan" ? () => select(i) : undefined}/>)}
                     {draft && <g opacity=".8" pointerEvents="none"><Shape edit={draft}/></g>}
                 </svg>

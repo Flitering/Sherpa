@@ -5,6 +5,7 @@
 // где работают снайперы-дикие) остаются тепловой картой: ходить можно, но опасно.
 
 import L from "leaflet";
+import { labyrinthPits } from "./pits";
 import type { GameMap, Hazard } from "../types";
 import { makeCRS, toBounds } from "./crs";
 
@@ -98,7 +99,10 @@ export function classifyHazards(map: GameMap, svgText: string | null): Promise<H
             const drawn = svgText ? await drawnMask(map, svgText).catch(() => null) : null;
             const [[x1, z1], [x2, z2]] = map.display.bounds;
             const xmin = Math.min(x1, x2), xmax = Math.max(x1, x2), zmin = Math.min(z1, z2), zmax = Math.max(z1, z2);
-            const out: HazardClasses = { killbox: [], heat: [] };
+            const out: HazardClasses = {
+                killbox: map.key === "the-labyrinth" ? labyrinthPits() : [],
+                heat: [],
+            };
             for (const h of map.hazards) {
                 if (!h.outline?.length) continue;
                 if (h.type === "hazard" && isServiceTrigger(h)) continue;

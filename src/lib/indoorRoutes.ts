@@ -2,7 +2,7 @@ import { paintEdits, readEdits } from "./mapEdits";
 import L from "leaflet";
 import type { GameMap, Vec3 } from "../types";
 import { makeCRS } from "./crs";
-import { doorDistance, liftDoor, PassageGraph, stairs, type Section, type IndoorPath } from "./passages";
+import { doorDistance, liftDoor, oneWayPassages, PassageGraph, stairs, type Section, type IndoorPath } from "./passages";
 import { floorPath, floorIndex, LEVEL_RU } from "./indoor";
 import { classifyHazards } from "./hazards";
 import { paintHazards, PathService, type MatrixResult, type NavGrid } from "./navgrid";
@@ -47,6 +47,29 @@ export async function indoorGrid(map: GameMap, e: StyledEntry): Promise<NavGrid>
             if (col >= 0 && col < w && row >= 0 && row < h) cost[Math.floor(row) * w + Math.floor(col)] = 0;
         }
     }
+    if (map.key === "icebreaker" && (e.file === "floor-14_bridge" || e.file === "floor-12_officers_deck")) {
+        // Одинаковый цвет пола внутри и снаружи рубки. Отделяем её
+        // от наружной галереи, чтобы граф не обходил люк через стену.
+        const wall = (x: number, z: number) => {
+            const [col, row] = xy({x,z}).map(Math.floor);
+            if (col >= 0 && col < w && row >= 0 && row < h) cost[row*w+col] = 0;
+        };
+        if (e.file === "floor-12_officers_deck") {
+            // Проход из кают на наружную площадку только в створе дверей.
+            for (let x = -14; x <= 14; x += 0.1) {
+                if (Math.abs(Math.abs(x) - 6.65) > 0.65) wall(x,23);
+            }
+        } else {
+            for (let x = -23; x <= 23; x += 0.1) {
+                wall(x, Math.abs(x) < 5.95 ? 34.8 : 38.8);
+                wall(x, 43.8);
+            }
+            for (let z = 34.6; z <= 39; z += 0.1) {
+                wall(-5.95,z);
+                wall(5.95,z);
+            }
+        }
+    }
     if (e.box) paintEdits(ctx, cost, e.box, readEdits(e.file, e.box));
     paintHazards(cost, w, h, map, xy, await classifyHazards(map, null));
     return {
@@ -87,8 +110,9 @@ export class IndoorRoutes {
         // На палубе 07 площадка центральной лестницы изолирована от кормы.
         // Даже при совпадении этажей может понадобиться обход через соседний.
         const links = stairs(d.key).filter(([a, b]) => floor(a) !== floor(b));
-        const points = [...targets, ...links.flat()];
-        const graph = new PassageGraph(targets.length, links);
+        const directed = oneWayPassages(d.key);
+        const points = [...targets, ...links.flat(), ...directed.flat()];
+        const graph = new PassageGraph(targets.length, links, directed);
         const groups = new Map<string, number[]>();
         const edges = new Map<number, Section>();
         points.forEach((p, i) => {
@@ -128,7 +152,7 @@ export class IndoorRoutes {
                 if (edge) {
                     const line = a < b ? edge.points : [...edge.points].reverse();
                     const prev = sections[sections.length - 1];
-                    if (prev && prev.floor === edge.floor) {
+                    if (prev && !prev.stair && prev.floor === edge.floor) {
                         prev.points = prev.points.concat(line.slice(1));
                         prev.length += edge.length;
                     } else sections.push({ ...edge, points: line });
@@ -136,6 +160,13 @@ export class IndoorRoutes {
                     const prev = sections[sections.length - 1];
                     if (!prev) return null;
                     const name = d.layers[floor(points[b])]?.name ?? (d.key === "icebreaker" ? "Infirmary" : "1 этаж");
+                    if (d.key === "icebreaker" && a >= targets.length + 2 * links.length) {
+                        const hatch = floor(points[a]) !== floor(points[b]);
+                        prev.transition = hatch ? "Люк" : "Дверь";
+                        prev.stair = hatch ? "▼ Отогрей люк и спрыгни в рубку" : "Выйди через боковую дверь";
+                        continue;
+                    }
+                    if (d.key === "icebreaker" && Math.max(points[a].y, points[b].y) >= 39) prev.transition = "Трап";
                     prev.stair = (points[b].y > points[a].y ? "▲ " : "▼ ") + (LEVEL_RU[name] ?? name);
                 }
             }
