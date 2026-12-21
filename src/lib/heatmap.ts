@@ -122,6 +122,8 @@ export function buildHeatmap(map: GameMap, heatZones: Hazard[]): Heatmap | null 
 // по самому объекту карты: у PvP и PvE свои данные, ключ по имени их смешивал
 const cache = new WeakMap<GameMap, Heatmap | null>();
 export function heatmapFor(map: GameMap, heatZones: Hazard[]): Heatmap | null {
+    // На собственных планах оставляем только чёткие границы ловушек.
+    if (["the-lab","the-labyrinth","icebreaker"].includes(map.key)) return null;
     if (!cache.has(map)) cache.set(map, buildHeatmap(map, heatZones));
     return cache.get(map)!;
 }

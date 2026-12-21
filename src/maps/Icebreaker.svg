@@ -1020,6 +1020,9 @@
     </g>
     <path class="rail" d="M-130 204V485M130 204V485"/>
     <g class="stairs" transform="translate(-13 406) rotate(-90) translate(-7.5 -24.0)"><rect width="15" height="48" rx="1"/><path class="steps" d="M1 4H14M1 8H14M1 12H14M1 16H14M1 20H14M1 24H14M1 28H14M1 32H14M1 36H14M1 40H14M1 44H14"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M3.5 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M3.5 8l4 -5 4 5"/></g>
+    <path class="gate" d="M-73 230H-60M60 230H73"/>
+    <g class="stairs" transform="translate(-86 212) rotate(180) translate(-6.0 -12.5)"><rect width="12" height="25" rx="1"/><path class="steps" d="M1 4H11M1 8H11M1 12H11M1 16H11M1 20H11"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M2.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M2.0 8l4 -5 4 5"/></g>
+    <g class="stairs" transform="translate(86 212) rotate(180) translate(-6.0 -12.5)"><rect width="12" height="25" rx="1"/><path class="steps" d="M1 4H11M1 8H11M1 12H11M1 16H11M1 20H11"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M2.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M2.0 8l4 -5 4 5"/></g>
   </g>
   <g id="floor-13_stairs_blocked" data-tiles="https://assets.tarkov.dev/maps/icebreaker/13_stairs_blocked/{z}/{x}/{y}.png" data-grid="6 4 4 10 256 4" data-box="-220.68965 -441.37930 441.37931 1103.44828" data-focus="-147.84 160.78 295.69 308.62" display="none">
     <defs><path id="plan-13_stairs_blocked" fill-rule="evenodd" d="M-61 337L-62 247L-59 243H-43V185L-42 183H40L43 185V243H59L62 246V324H61L62 435L60 438H-60L-62 435V337Z
@@ -1046,6 +1049,10 @@
     <g clip-path="url(#inside-13_stairs_blocked)">
       <use class="wall" href="#plan-13_stairs_blocked"/>
     </g>
+    <g class="stairs" transform="translate(-86 243) rotate(0) translate(-6.0 -12.5)"><rect width="12" height="25" rx="1"/><path class="steps" d="M1 4H11M1 8H11M1 12H11M1 16H11M1 20H11"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M2.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M2.0 8l4 -5 4 5"/></g>
+    <g class="stairs" transform="translate(86 243) rotate(0) translate(-6.0 -12.5)"><rect width="12" height="25" rx="1"/><path class="steps" d="M1 4H11M1 8H11M1 12H11M1 16H11M1 20H11"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M2.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M2.0 8l4 -5 4 5"/></g>
+    <g class="stairs" transform="translate(-92 344) rotate(180) translate(-6.0 -13.0)"><rect width="12" height="26" rx="1"/><path class="steps" d="M1 4H11M1 8H11M1 12H11M1 16H11M1 20H11"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M2.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M2.0 8l4 -5 4 5"/></g>
+    <g class="stairs" transform="translate(92 344) rotate(180) translate(-6.0 -13.0)"><rect width="12" height="26" rx="1"/><path class="steps" d="M1 4H11M1 8H11M1 12H11M1 16H11M1 20H11"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M2.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M2.0 8l4 -5 4 5"/></g>
   </g>
   <g id="floor-14_bridge" data-tiles="https://assets.tarkov.dev/maps/icebreaker/14_bridge/{z}/{x}/{y}.png" data-grid="12 16 8 12 256 5" data-box="-220.68965 0.00000 441.37931 662.06897" data-focus="-184.48 151.72 368.97 317.46" display="none">
     <defs><path id="plan-14_bridge" fill-rule="evenodd" d="M-50 415H-56L-54 421L-59 426L-64 420L-52 412Z
@@ -1110,6 +1117,11 @@
     <g clip-path="url(#inside-14_bridge)">
       <use class="wall" href="#plan-14_bridge"/>
     </g>
+    <g class="stairs" transform="translate(-92 344) rotate(0) translate(-6.0 -13.0)"><rect width="12" height="26" rx="1"/><path class="steps" d="M1 4H11M1 8H11M1 12H11M1 16H11M1 20H11"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M2.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M2.0 8l4 -5 4 5"/></g>
+    <g class="stairs" transform="translate(92 344) rotate(0) translate(-6.0 -13.0)"><rect width="12" height="26" rx="1"/><path class="steps" d="M1 4H11M1 8H11M1 12H11M1 16H11M1 20H11"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M2.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M2.0 8l4 -5 4 5"/></g>
+    <g class="stairs" transform="translate(-69 349) rotate(0) translate(-5.5 -12.0)"><rect width="11" height="24" rx="1"/><path class="steps" d="M1 4H10M1 8H10M1 12H10M1 16H10M1 20H10"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.5 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M1.5 8l4 -5 4 5"/></g>
+    <path fill="none" stroke="#0e161e" stroke-width="3" d="M-166 388H-82M-69 388H-59V348H59V388H166M-166 438H166"/>
+    <path class="gate" d="M-82 388H-69"/>
   </g>
   <g id="floor-15_bridge_roof" data-tiles="https://assets.tarkov.dev/maps/icebreaker/15_bridge_roof/{z}/{x}/{y}.png" data-grid="12 16 8 12 256 5" data-box="-220.68965 0.00000 441.37931 662.06897" data-focus="-173.28 172.63 347.63 285.13" display="none">
     <defs><path id="plan-15_bridge_roof" fill-rule="evenodd" d="M10 362H21V374H10Z
@@ -1140,5 +1152,7 @@
     <g clip-path="url(#inside-15_bridge_roof)">
       <use class="wall" href="#plan-15_bridge_roof"/>
     </g>
+    <g class="stairs" transform="translate(-46 330) rotate(180) translate(-5.5 -12.0)"><rect width="11" height="24" rx="1"/><path class="steps" d="M1 4H10M1 8H10M1 12H10M1 16H10M1 20H10"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.5 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M1.5 8l4 -5 4 5"/></g>
+    <rect x="9" y="361" width="13" height="13" rx="2" fill="#142329" stroke="#91ffe3" stroke-width="2"/>
   </g>
 </svg>

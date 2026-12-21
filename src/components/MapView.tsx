@@ -74,7 +74,7 @@ function stairMarker(g: L.LayerGroup, section: Section) {
     L.marker(toLatLng({ x: end[0], z: end[1] }), {
         icon: L.divIcon({ className: "detail-ev stair", html: escapeHtml(section.stair), iconSize: [0, 0] }),
         zIndexOffset: 1500,
-    }).bindTooltip("Лестница " + escapeHtml(section.stair)).addTo(g);
+    }).bindTooltip((section.transition ?? "Лестница") + " · " + escapeHtml(section.stair)).addTo(g);
 }
 
 function MapView(props: Props) {
@@ -356,7 +356,7 @@ function MapView(props: Props) {
         const kept: DOMRect[] = [];
         const exits = new Set<string>();
         if (inside) {
-            const pins = ".stop, .stop-alt, .extract, .indoor-exit, .detail-ev, .spawn-pin";
+            const pins = ".stop, .stop-alt, .extract, .indoor-exit, .detail-ev, .spawn-pin, .pit";
             el.current?.querySelectorAll(pins).forEach(pin => {
                 kept.push(pin.getBoundingClientRect());
                 if (pin.matches(".indoor-exit")) exits.add(pin.textContent ?? "");
@@ -416,10 +416,15 @@ function MapView(props: Props) {
         // килбоксы — чёткие блоки, маршрут через них не идёт
         for (const h of hzClasses.killbox) {
             const mine = h.type === "minefield";
-            L.polygon(ll(h.outline!), { className: mine ? "minefield" : "killbox", weight: 2 })
-                .bindTooltip(mine ? "Минное поле — не заходить" : "Килбокс: простреливается снайперами, проход закрыт", { sticky: true })
+            const pit = h.type === "pit";
+            const tip = pit ? "Яма с шипами. Может быть открыта, маршрут идёт в обход."
+                : mine ? "Минное поле — не заходить"
+                : h.type === "hazard" ? "Ловушка — проход закрыт" : "Килбокс: простреливается снайперами, проход закрыт";
+            L.polygon(ll(h.outline!), { className: mine ? "minefield" : pit ? "killbox pit" : "killbox", weight: 2 })
+                .bindTooltip(tip, { sticky: true })
                 .addTo(g);
         }
+        if (gameMap.key === "the-labyrinth") requestAnimationFrame(declutterLabels);
         ensureHatch(lmap.current);
         for (const s of gameMap.stationary) {
             L.marker(toLatLng(s.position), {
@@ -458,7 +463,9 @@ function MapView(props: Props) {
                 .addTo(g);
             if (inside && !off && !lvl(e.position) && (!props.plan.raids.length || chosen || zoom >= 4)) {
                 marker.unbindTooltip().bindTooltip(escapeHtml(e.name + cond), {
-                    permanent: true, direction: "auto", offset: [14, 0], className: "indoor-exit",
+                    permanent: true, className: "indoor-exit",
+                    direction: gameMap.key === "the-labyrinth" ? (e.paid ? "bottom" : "top") : "auto",
+                    offset: gameMap.key === "the-labyrinth" ? [0, e.paid ? 14 : -14] : [14, 0],
                 });
             }
         }

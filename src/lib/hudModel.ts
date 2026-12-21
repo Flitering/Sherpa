@@ -135,7 +135,7 @@ export function guidance(map: GameMap, fix?: PlayerFix, goal?: Vec3, guide?: Gui
             floorText = first.stair ?? "";
             if (first.points.length < 2 || (first.stair && first.length < 1)) {
                 arrowDeg = undefined;
-                turnText = first.stair ? "лестница" : "";
+                turnText = first.stair ? first.transition?.toLowerCase() ?? "лестница" : "";
             }
         } else if (Math.abs(dy) > FLOOR_M * 0.8) {
             const floors = Math.max(1, Math.round(Math.abs(dy) / FLOOR_M));
@@ -144,7 +144,7 @@ export function guidance(map: GameMap, fix?: PlayerFix, goal?: Vec3, guide?: Gui
     }
 
     // ближайшее действие по пути: вход, лестница
-    let nextAction = first?.stair && first.length >= 1 ? `Лестница через ${Math.round(first.length)} м` : "";
+    let nextAction = first?.stair && first.length >= 1 ? `${first.transition ?? "Лестница"} через ${Math.round(first.length)} м` : "";
     if (first?.door !== undefined) {
         nextAction = first.door < 1.5 ? "Пройди через дверь" : `Дверь через ${Math.round(first.door)} м`;
     }

@@ -221,6 +221,33 @@ def stair(x, y, width, height, angle=0, both=False):
             f'<path class="steps" style="stroke-width:2" d="{arrows}"/></g>')
 
 
+def details(key, layer):
+    if key == "Labyrinth":
+        pits = json.loads((ROOT / "src/lib/pits.json").read_text("utf8"))
+        for x, z in pits:
+            yield (f'<g transform="translate({round(z*10)} {round(x*10)})" stroke="#ff6753" stroke-width="1.5">'
+                   '<rect x="-17" y="-17" width="34" height="34" fill="#2c171b"/>'
+                   '<path fill="none" d="M-10 8l5 -12 5 12 5 -12 5 12"/></g>')
+    if key != "Icebreaker":
+        return
+    n = int(layer[:2])
+    if n == 12:
+        yield '<path class="gate" d="M-73 230H-60M60 230H73"/>'
+    if n in (12,13):
+        for x in (-86, 86):
+            yield stair(x, 212 if n == 12 else 243, 12, 25, 180 if n == 12 else 0)
+    if n in (13,14):
+        for x in (-92, 92):
+            yield stair(x, 344, 12, 26, 180 if n == 13 else 0)
+    if n in (14,15):
+        yield stair(-69 if n == 14 else -46, 349 if n == 14 else 330, 11, 24, 0 if n == 14 else 180)
+    if n == 14:
+        yield '<path fill="none" stroke="#0e161e" stroke-width="3" d="M-166 388H-82M-69 388H-59V348H59V388H166M-166 438H166"/>'
+        yield '<path class="gate" d="M-82 388H-69"/>'
+    if n == 15:
+        yield '<rect x="9" y="361" width="13" height="13" rx="2" fill="#142329" stroke="#91ffe3" stroke-width="2"/>'
+
+
 def landmarks(key, layer):
     if key == "Icebreaker":
         n = int(layer[:2])
@@ -303,6 +330,8 @@ def floor(key, url, info, default, scale, offset):
     # Its symbol lies over the void and must not extend the walkable polygon.
     if key == "Icebreaker" and layer.startswith("12_"):
         yield "    " + stair(-13, 406, 15, 48, -90)
+    for mark in details(key, layer):
+        yield "    " + mark
     yield '  </g>'
 
 

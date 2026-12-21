@@ -91,5 +91,14 @@
       M538 -395H525V-407H538Z"/>
       <use class="wall" href="#plan-main"/>
     </g>
+    <g transform="translate(-54 -79)" stroke="#ff6753" stroke-width="1.5"><rect x="-17" y="-17" width="34" height="34" fill="#2c171b"/><path fill="none" d="M-10 8l5 -12 5 12 5 -12 5 12"/></g>
+    <g transform="translate(33 -196)" stroke="#ff6753" stroke-width="1.5"><rect x="-17" y="-17" width="34" height="34" fill="#2c171b"/><path fill="none" d="M-10 8l5 -12 5 12 5 -12 5 12"/></g>
+    <g transform="translate(192 -239)" stroke="#ff6753" stroke-width="1.5"><rect x="-17" y="-17" width="34" height="34" fill="#2c171b"/><path fill="none" d="M-10 8l5 -12 5 12 5 -12 5 12"/></g>
+    <g transform="translate(416 -144)" stroke="#ff6753" stroke-width="1.5"><rect x="-17" y="-17" width="34" height="34" fill="#2c171b"/><path fill="none" d="M-10 8l5 -12 5 12 5 -12 5 12"/></g>
+    <g transform="translate(476 19)" stroke="#ff6753" stroke-width="1.5"><rect x="-17" y="-17" width="34" height="34" fill="#2c171b"/><path fill="none" d="M-10 8l5 -12 5 12 5 -12 5 12"/></g>
+    <g transform="translate(403 94)" stroke="#ff6753" stroke-width="1.5"><rect x="-17" y="-17" width="34" height="34" fill="#2c171b"/><path fill="none" d="M-10 8l5 -12 5 12 5 -12 5 12"/></g>
+    <g transform="translate(196 216)" stroke="#ff6753" stroke-width="1.5"><rect x="-17" y="-17" width="34" height="34" fill="#2c171b"/><path fill="none" d="M-10 8l5 -12 5 12 5 -12 5 12"/></g>
+    <g transform="translate(-8 96)" stroke="#ff6753" stroke-width="1.5"><rect x="-17" y="-17" width="34" height="34" fill="#2c171b"/><path fill="none" d="M-10 8l5 -12 5 12 5 -12 5 12"/></g>
+    <g transform="translate(200 -19)" stroke="#ff6753" stroke-width="1.5"><rect x="-17" y="-17" width="34" height="34" fill="#2c171b"/><path fill="none" d="M-10 8l5 -12 5 12 5 -12 5 12"/></g>
   </g>
 </svg>

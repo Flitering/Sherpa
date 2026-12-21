@@ -70,7 +70,7 @@ export default function StorySteps({ objectives, bundle, renderActions,task,play
                 {objective.zones?.some(z => z.landmark) &&
                     <small className="muted">Маршрут до точки подхода. Кружок показывает саму цель.</small>}
                 {objective.zones?.some(z => z.map === "icebreaker" && z.position.y >= 40.7) &&
-                    <small className="story-warning">Путь на мостик через крышу пока без навигации. Для люка нужна горелка BBQ-S43. Центральная лестница перекрыта.</small>}
+                    <small className="story-warning">Выйдите с палубы офицеров наружу и поднимитесь по трапам на крышу. Отогрейте люк горелкой BBQ-S43 и спрыгните в рубку. Обратно выходите через боковую дверь.</small>}
                 {objective.id === "wiki-the-ticket-1p6hd1r" &&
                     <small className="muted">Проверьте щиты и найдите неисправный. Возьмите набор инструментов.</small>}
                 {data?.draft && <small className="muted">Справочный шаг · проверить в игре</small>}

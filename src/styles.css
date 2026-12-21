@@ -454,6 +454,7 @@ path.off-level { stroke-opacity: 0.3; fill-opacity: 0.05; }
 
 /* килбоксы: чёткие блоки, как на интерактивных картах */
 path.minefield { stroke: #ff3c28; stroke-opacity: 0.95; fill: url(#sherpa-hatch); fill-opacity: 1; }
+path.killbox.pit { stroke: #ff6850; stroke-dasharray: none; fill-opacity: .15; }
 path.killbox { stroke: #ff3c28; stroke-dasharray: 6 4; stroke-opacity: 0.95; fill: #ff3c28; fill-opacity: 0.32; }
 
 /* номера точек маршрута в квестах */
