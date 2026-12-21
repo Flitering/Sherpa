@@ -1,11 +1,12 @@
-import { memo, useMemo } from "react";
+import { memo, useId, useMemo } from "react";
 import { useSticky } from "../lib/sticky";
-import type { Bundle, Player, Task, TaskStatus, Vec3 } from "../types";
+import type { Bundle, Objective, Player, Task, TaskStatus, Vec3 } from "../types";
 import { isAvailable, isPicked, isStoryTask, objectivePoints, OBJECTIVE_LABEL, taskOnMap, togglePick, type QuestPick } from "../lib/quests";
 import ItemIcon from "./ItemIcon";
+import StorySteps from "./StorySteps";
 
 type Scope = "map" | "all";
-type Filter = "active" | "available" | "all";
+type Filter = "available" | "all";
 
 /** Номер точки маршрута для цели: «2.3» — рейд 2, точка 3 (как на карте). */
 export interface StopLabel {
@@ -14,6 +15,7 @@ export interface StopLabel {
 }
 
 interface Props {
+    storyView?: boolean;
     /** Блок распознавания заданий со скриншота. */
     scan?: React.ReactNode;
     bundle: Bundle;
@@ -60,50 +62,73 @@ export function unlockText(task: Task, bundle: Bundle): string {
 }
 
 function QuestsTab(props: Props) {
-    const { bundle, players, mapKey } = props;
+    const { bundle, players, mapKey, storyView } = props;
+    const labelId = useId();
+    const prefix = storyView ? "storyQuests" : "quests";
     const [scope, setScope] = useSticky<Scope>("quests.scope", "map");
-    const [filter, setFilter] = useSticky<Filter>("quests.filter", "active");
-    const [q, setQ] = useSticky("quests.q", "");
-    const [storyOnly, setStoryOnly] = useSticky("quests.storyOnly", false);
-    const [open, setOpen] = useSticky<string | null>("quests.open", null);
+    const [savedFilter, setFilter] = useSticky<Filter | "active">(`${prefix}.filter`, "all");
+    const filter: Filter = savedFilter === "available" ? "available" : "all";
+    const [q, setQ] = useSticky(`${prefix}.q`, "");
+    const [wasStoryOnly] = useSticky("quests.storyOnly", false);
+    const [showStory, setShowStory] = useSticky("quests.showStory", true);
+    const [showTrader, setShowTrader] = useSticky("quests.showTrader", !wasStoryOnly);
+    const [open, setOpen] = useSticky<string | null>(`${prefix}.open`, null);
     // длинный список рисуем частями — 500 карточек сразу заметно тормозят
-    const [limit, setLimit] = useSticky("quests.limit", PAGE);
+    const [limit, setLimit] = useSticky(`${prefix}.limit`, PAGE);
 
     const list = useMemo(() => {
         const query = q.trim().toLowerCase();
-        return bundle.tasks
-            .filter((t) => !storyOnly || isStoryTask(t))
-            // у сюжетных глав пока нет целей на картах — при «Только сюжетные» показываем их и на вкладке карты
-            .filter((t) => scope === "all" || taskOnMap(t, mapKey) || (storyOnly && !t.map && !t.objectives.length))
-            .filter((t) => {
-                if (filter === "all") return true;
-                if (filter === "active") return players.some((p) => p.tasks[t.id] === "active");
-                return players.some((p) => p.tasks[t.id] === "active" || isAvailable(t, p));
-            })
-            .filter((t) => !query || t.name.toLowerCase().includes(query) || bundle.traders[t.trader]?.name.toLowerCase().includes(query))
-            .sort((a, b) => a.minPlayerLevel - b.minPlayerLevel || a.name.localeCompare(b.name));
-    }, [bundle, players, scope, filter, q, mapKey, storyOnly]);
-    const pickedCount = useMemo(() => bundle.tasks.filter((t) => isPicked(t, props.pick)).length, [bundle, props.pick]);
+        const matches = bundle.tasks
+            .filter((t) => isStoryTask(t) ? storyView || showStory : !storyView && showTrader)
+            .filter((t) => storyView || scope === "all" || taskOnMap(t, mapKey))
+            .filter((t) => filter === "all" || players.some((p) => p.tasks[t.id] === "active" || isAvailable(t, p)))
+            .filter((t) => !query || t.name.toLowerCase().includes(query) || bundle.traders[t.trader]?.name.toLowerCase().includes(query));
+        // Сюжетные главы идут в порядке справочника.
+        return storyView ? matches : matches.sort((a, b) => a.minPlayerLevel - b.minPlayerLevel || a.name.localeCompare(b.name));
+    }, [bundle, players, scope, filter, q, mapKey, storyView, showStory, showTrader]);
+    // в сюжетной вкладке цифра «в плане» относится только к главам, иначе она непонятна
+    const pickedCount = useMemo(
+        () => bundle.tasks.filter((t) => (!storyView || isStoryTask(t)) && isPicked(t, props.pick)).length,
+        [bundle, props.pick, storyView],
+    );
+    const pickTotal = useMemo(() => bundle.tasks.filter((t) => !storyView || isStoryTask(t)).length, [bundle, storyView]);
     const pickBase = props.pick?.base ?? "all";
     const pickPure = !props.pick || (!props.pick.on.length && !props.pick.off.length);
 
     return (
-        <div className="tab">
-            <div className="seg">
-                <button className={scope === "map" ? "on" : ""} onClick={() => setScope("map")}>{props.mapName}</button>
-                <button className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>Все карты</button>
+        <div className="tab quest-tab">
+            {!storyView && (
+                <div className="quest-controls" role="group" aria-labelledby={`${labelId}-maps`}>
+                    <span id={`${labelId}-maps`} className="quest-control-label">Карты</span>
+                    <div className="seg">
+                        <button className={scope === "map" ? "on" : ""} aria-pressed={scope === "map"} onClick={() => setScope("map")}>{props.mapName}</button>
+                        <button className={scope === "all" ? "on" : ""} aria-pressed={scope === "all"} onClick={() => setScope("all")}>Все карты</button>
+                    </div>
+                </div>
+            )}
+            <div className="quest-filter-row">
+                <div className="quest-controls" role="group" aria-labelledby={`${labelId}-availability`}>
+                    <span id={`${labelId}-availability`} className="quest-control-label">Доступность квестов</span>
+                    <div className="seg">
+                        <button className={filter === "all" ? "on" : ""} aria-pressed={filter === "all"} onClick={() => setFilter("all")}>Все</button>
+                        <button className={filter === "available" ? "on" : ""} aria-pressed={filter === "available"} onClick={() => setFilter("available")}>Доступные</button>
+                    </div>
+                </div>
+                {!storyView && (
+                    <div className="quest-controls" role="group" aria-labelledby={`${labelId}-types`}>
+                        <span id={`${labelId}-types`} className="quest-control-label">Типы квестов</span>
+                        <div className="seg">
+                            <button className={showStory ? "on" : ""} aria-pressed={showStory} onClick={() => setShowStory((shown) => !shown)}>Сюжетные</button>
+                            <button className={showTrader ? "on" : ""} aria-pressed={showTrader} onClick={() => setShowTrader((shown) => !shown)}>Квесты торговцев</button>
+                        </div>
+                    </div>
+                )}
             </div>
-            <div className="seg">
-                <button className={filter === "active" ? "on" : ""} onClick={() => setFilter("active")}>Активные</button>
-                <button className={filter === "available" ? "on" : ""} onClick={() => setFilter("available")}>Доступные</button>
-                <button className={filter === "all" ? "on" : ""} onClick={() => setFilter("all")}>Все</button>
-                {/* отдельный переключатель: сужает любой из фильтров выше */}
-                <button className={"story-only" + (storyOnly ? " on" : "")} title="Показывать только сюжетные главы" onClick={() => setStoryOnly(!storyOnly)}>
-                    Только сюжетные
-                </button>
-            </div>
-            <div className="pick-bar" title="Только выбранные квесты показываются на карте, в рейдах и путях">
-                <span className="muted">В плане:</span>
+            <div className="quest-controls" role="group" aria-labelledby={`${labelId}-plan`} title="Только выбранные квесты показываются на карте, в рейдах и путях">
+                <div className="quest-control-label quest-plan-heading">
+                    <span id={`${labelId}-plan`}>В плане</span>
+                    <span className="quest-plan-count">{pickedCount} из {pickTotal}{storyView ? " сюжетных" : ""}</span>
+                </div>
                 <div className="seg">
                     {PRESETS.map(([base, label]) => (
                         <button key={base} className={pickPure && pickBase === base ? "on" : ""} onClick={() => props.setPick({ base, on: [], off: [] })}>
@@ -111,9 +136,6 @@ function QuestsTab(props: Props) {
                         </button>
                     ))}
                 </div>
-                <span className="muted">
-                    {pickedCount} из {bundle.tasks.length}
-                </span>
             </div>
             {props.scan}
             <input className="search" placeholder="Поиск по названию или торговцу" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -125,7 +147,7 @@ function QuestsTab(props: Props) {
                 ))}
                 <span className="muted">· кнопка игрока: не взят → ▶ активен → ✓ выполнен</span>
             </div>
-            {list.length === 0 && <p className="empty">{filter === "active" ? "Нет активных квестов. Переключись на «Доступные» и отметь взятые." : "Ничего не найдено."}</p>}
+            {list.length === 0 && <p className="empty">Ничего не найдено.</p>}
             {list.slice(0, limit).map((t) => (
                 <TaskCard
                     key={t.id}
@@ -164,6 +186,8 @@ function TaskCard({
     const trader = bundle.traders[task.trader];
     const mapName = task.map ? bundle.maps.find((m) => m.key === task.map)?.name : undefined;
     const labels = task.objectives.map((o) => stopLabels.get(o.id)).filter(Boolean) as StopLabel[];
+    // есть ли у целей координаты хотя бы где-нибудь — без них квест не попадает в маршрут
+    const hasPoints = task.objectives.some((o) => !!o.zones?.length || !!o.locations?.length);
     // ключи квеста, которых нет в самих целях (там они показаны у цели)
     const objKeys = new Set(task.objectives.flatMap((o) => o.keys?.flat() ?? []));
     const keys = task.neededKeys.filter((k) => !k.keys.every((id) => objKeys.has(id)));
@@ -174,6 +198,27 @@ function TaskCard({
         .filter((r) => r.status.includes("complete"))
         .map((r) => bundle.tasks.find((t) => t.id === r.task)?.name)
         .filter(Boolean);
+    const activePlayers = players.filter((p) => p.tasks[task.id] === "active");
+    const objectiveChecks = (o: Objective) => activePlayers.map((p) => (
+        <label key={p.id} className="obj-check" style={{ color: p.color }}>
+            <input type="checkbox" checked={!!p.objectivesDone[o.id]} onChange={() => toggleObjective(p.id, o.id)} />
+            {p.name}
+        </label>
+    ));
+    const focusObjective = (o: Objective) => {
+        const points = objectivePoints(o, mapKey);
+        if (!points.length) return null;
+        return <button className="link" onClick={() => onFocus(points[0].position)}>на карте{points.length > 1 ? ` (${points.length})` : ""}</button>;
+    };
+    const routeChip = (o: Objective) => {
+        const label = stopLabels.get(o.id);
+        if (!label) return null;
+        return (
+            <button className="stop-chip" style={{ "--rc": label.color } as React.CSSProperties} title="Показать точку маршрута на карте" onClick={() => onPickStop(o.id)}>
+                {label.label}
+            </button>
+        );
+    };
     return (
         <article className={"card" + (open ? " open" : "") + (picked ? "" : " unpicked")}>
             <div className="card-head" onClick={onToggle}>
@@ -229,7 +274,12 @@ function TaskCard({
                     {prereq.length > 0 && <div className="hint">Открывается после: {prereq.join(", ")}</div>}
                     {task.noData && (
                         <div className="hint">
-                            Квест есть в игре (по списку tarkov-market), но tarkov.dev ещё не опубликовал его цели — на карте его пока не показать.
+                            Во встроенном справочнике пока нет описания целей этого квеста.
+                        </div>
+                    )}
+                    {task.chapter && !hasPoints && (
+                        <div className="hint">
+                            У шагов главы нет координат: они не попадают на карту и в маршрут — только в подсказки «Попутно в любом рейде» на картах этой главы.
                         </div>
                     )}
                     {keys.length > 0 && (
@@ -254,18 +304,22 @@ function TaskCard({
                             ))}
                         </div>
                     )}
-                    <ul className="objectives">
+                    {task.chapter ? (
+                        <StorySteps
+                            bundle={bundle}
+                            objectives={task.objectives}
+                            renderActions={(o) => {
+                                const target = routeChip(o) ?? focusObjective(o);
+                                return (target || activePlayers.length > 0) && <>{target}{objectiveChecks(o)}</>;
+                            }}
+                        />
+                    ) : <ul className="objectives">
                         {task.objectives.map((o) => {
-                            const pts = objectivePoints(o, mapKey);
-                            const lab = stopLabels.get(o.id);
+                            const route = routeChip(o);
                             return (
                                 <li key={o.id} className={o.optional ? "optional" : ""}>
                                     <div className="obj-line">
-                                        {lab && (
-                                            <button className="stop-chip" style={{ "--rc": lab.color } as React.CSSProperties} title="Показать точку маршрута на карте" onClick={() => onPickStop(o.id)}>
-                                                {lab.label}
-                                            </button>
-                                        )}
+                                        {route}
                                         <span className="obj-type">{OBJECTIVE_LABEL[o.type] ?? o.type}</span>
                                         <span className="obj-text">
                                             {o.text}
@@ -280,24 +334,13 @@ function TaskCard({
                                         {o.markerItem && <ItemIcon bundle={bundle} id={o.markerItem} size={28} />}
                                         {o.questItem && <ItemIcon bundle={bundle} id={o.questItem} size={28} />}
                                         {o.keys?.map((alt) => alt.map((k) => <span key={k} className="key-chip">🔑 <ItemIcon bundle={bundle} id={k} size={24} /></span>))}
-                                        {pts.length > 0 && !lab && (
-                                            <button className="link" onClick={() => onFocus(pts[0].position)}>
-                                                на карте{pts.length > 1 ? ` (${pts.length})` : ""}
-                                            </button>
-                                        )}
-                                        {players
-                                            .filter((p) => p.tasks[task.id] === "active")
-                                            .map((p) => (
-                                                <label key={p.id} className="obj-check" style={{ color: p.color }}>
-                                                    <input type="checkbox" checked={!!p.objectivesDone[o.id]} onChange={() => toggleObjective(p.id, o.id)} />
-                                                    {p.name}
-                                                </label>
-                                            ))}
+                                        {!route && focusObjective(o)}
+                                        {objectiveChecks(o)}
                                     </div>
                                 </li>
                             );
                         })}
-                    </ul>
+                    </ul>}
                     {task.wiki && (
                         <a href={task.wiki} target="_blank" rel="noreferrer" className="link">
                             Вики ↗
