@@ -1,15 +1,14 @@
 node_modules/
 dist/
-# данные и карты скачиваются командой npm run sync
+# локальные цены, старый кэш карт и промежуточные файлы сборки
 public/data/
 public/maps/svg/
 public/maps/styled/
 public/ocr/
 # локальные файлы
+/data/
 *.log
 .DS_Store
 Thumbs.db
 release/
-
-# ключ API tarkov-market (npm run sync:quests)
-.tarkov-market-key
+/.tarkov-*-key

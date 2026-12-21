@@ -1,4 +1,3 @@
-import { dataUrl } from "./desktop";
 import { useEffect, useState } from "react";
 import type { GameMap } from "../types";
 import { buildNavGrid, PathService } from "./navgrid";
@@ -7,12 +6,15 @@ import { IndoorRoutes } from "./indoorRoutes";
 import { loadStyled, usePlanRevision } from "./styledMaps";
 
 const svgCache = new Map<string, Promise<string>>();
+const maps = import.meta.glob<string>("../../assets/maps/svg/*.svg", { eager: true, import: "default", query: "?url" });
 
 /** SVG карты (один запрос на файл за сеанс). */
 export function loadSvgText(path: string): Promise<string> {
     let p = svgCache.get(path);
     if (!p) {
-        p = fetch(dataUrl(path)).then((r) => {
+        const url = maps[`../../assets/${path}`];
+        if (!url) return Promise.reject(new Error(`Нет встроенной карты ${path}`));
+        p = fetch(url).then((r) => {
             if (!r.ok) throw new Error(`${r.status}`);
             return r.text();
         });

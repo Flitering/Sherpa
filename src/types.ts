@@ -19,6 +19,14 @@ export interface Zone {
     bottom?: number;
 }
 
+export interface StoryStep {
+    action: "visit" | "findItem" | "giveItem" | "dialogue" | "extract" | "wait" | "choice" | "taskStep";
+    alternative?: string;
+    conditional?: boolean;
+    choices?: { id: string; text: string }[];
+    items?: { item: string; amount?: number; fir?: boolean }[];
+}
+
 export interface Objective {
     id: string;
     type: string;
@@ -27,7 +35,7 @@ export interface Objective {
     count?: number;
     maps: string[];
     zones?: Zone[];
-    /** approx — места не из tarkov.dev, а пересчитанные с карты вики (scripts/quest-overrides.json), точность ~5–10 м. */
+    /** approx — места пересчитаны с карты вики, точность ~5–10 м. */
     locations?: { map: string; positions: Vec3[]; approx?: boolean }[];
     items?: string[];
     fir?: boolean;
@@ -39,6 +47,7 @@ export interface Objective {
     targets?: string[];
     skill?: { name: string; level: number };
     task?: string;
+    storyStep?: StoryStep;
 }
 
 export interface Task {
@@ -46,14 +55,15 @@ export interface Task {
     name: string;
     trader: string;
     map: string | null;
+    maps?: string[];
     minPlayerLevel: number;
     /** Требования к торговцу: уровень доверия (level) или репутация (reputation). */
     traderReq?: { trader: string; type: string; value: number }[];
     /** Открывается по сюжету (диалог или сюжетное событие), а не по уровню. */
     story?: boolean;
-    /** Сюжетная глава (основной сюжет игры, без торговца) — по списку tarkov-market. */
+    /** Сюжетная глава основного сюжета игры. */
     chapter?: boolean;
-    /** Квест есть в игре, но tarkov.dev ещё не опубликовал его цели. */
+    /** У квеста нет описания целей во встроенном справочнике. */
     noData?: boolean;
     kappa: boolean;
     lightkeeper: boolean;
@@ -61,7 +71,7 @@ export interface Task {
     wiki?: string;
     image?: string;
     experience: number;
-    requires: { task: string; status: string[] }[];
+    requires: { task: string; aliases?: string[]; status: string[]; orGroup?: string }[];
     /** given — ключ выдают при взятии квеста. */
     neededKeys: { map?: string; keys: string[]; given?: boolean }[];
     /** Предметы, которые выдают при взятии квеста. */
@@ -172,8 +182,6 @@ export interface Bundle {
     lang: string;
     generatedAt: string;
     source: string;
-    /** Когда список квестов сверялся с tarkov-market. */
-    questsCheckedAt?: string;
     maps: GameMap[];
     tasks: Task[];
     items: Record<string, Item>;

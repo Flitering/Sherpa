@@ -21,4 +21,10 @@ jobs:
       - run: npm run typecheck
       # зависимости самого приложения — без уязвимостей уровня high и выше
       - run: npm audit --omit=dev --audit-level=high
+      - name: Prepare local build fixtures
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path data -Force | Out-Null
+          '[{"uid":"fixture","bsgId":"fixture","name":"Fixture","active":true}]' | Set-Content -Encoding utf8 data/quests.json
+          '{"regular":{"byTask":{},"items":{}},"pve":{"byTask":{},"items":{}}}' | Set-Content -Encoding utf8 data/quest-routing.json
       - run: npm run build

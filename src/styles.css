@@ -135,9 +135,27 @@ h3 { font-size: 12px; margin: 10px 0 2px; padding: 4px 8px; text-transform: uppe
 .task-items { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; font-size: 12px; }
 .start-item { display: inline-flex; align-items: center; gap: 2px; }
 .badge.story { color: #e3c96b; border-color: #6a5a28; }
-/* выбор квестов для плана */
-.pick-bar { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 12px; }
-.seg button.story-only { margin-left: 6px; }
+/* фильтры и выбор квестов для плана */
+.tab-scroll:has(> .quest-tab) { scrollbar-gutter: stable; }
+.quest-controls { display: grid; grid-template-rows: auto 1fr; gap: 4px; min-width: 0; }
+.quest-control-label { font-size: 12px; color: var(--dim); }
+.quest-filter-row { display: grid; grid-template-columns: max-content minmax(0, max-content); gap: 4px 8px; }
+.quest-filter-row .quest-controls { grid-row: span 2; grid-template-rows: subgrid; }
+.quest-filter-row .seg { flex-wrap: nowrap; }
+.quest-filter-row button { justify-content: center; min-width: min-content; }
+.quest-plan-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.quest-plan-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.story-steps, .story-step-list { display: grid; gap: 8px; }
+.story-step-filters { align-items: end; }
+.story-step-list { list-style: none; margin: 0; padding: 0; }
+.story-step { position: relative; min-width: 0; padding: 6px 8px 6px 34px; border-left: 2px solid var(--tan); background: var(--bg2); }
+.story-step::before { content: attr(value) "."; position: absolute; left: 8px; top: 6px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.story-step.optional { border-left-style: dashed; }
+.story-step-labels { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 6px; }
+.story-step-text, .story-step-detail, .story-step-choices { overflow-wrap: anywhere; }
+.story-step-detail { font-size: 12px; margin-top: 3px; }
+.story-step-detail ul, .story-step-choices { margin: 2px 0 0; padding-left: 16px; }
+.story-step-alternatives { display: grid; gap: 4px; padding-left: 8px; border-left: 1px solid var(--line2); }
 .card-head input.pick { flex: none; margin: 0; width: 15px; height: 15px; accent-color: var(--tan); cursor: pointer; }
 .card.unpicked .card-title, .card.unpicked .trader { opacity: 0.45; }
 button.link { background: none; border: none; padding: 0 4px; color: var(--hi); text-decoration: underline; font-size: 12px; }
@@ -361,6 +379,10 @@ path.off-level { stroke-opacity: 0.3; fill-opacity: 0.05; }
     main { height: 60vh; flex: none; }
     aside { border-left: 0; border-top: 1px solid var(--line2); }
     .hud-float { width: auto; right: 12px; }
+}
+
+@media (max-width: 380px) {
+    .quest-filter-row .seg button { padding-inline: 5px; }
 }
 
 /* реальные пути */

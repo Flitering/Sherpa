@@ -1,4 +1,4 @@
-// Схемы Sherpa и резервные планы из локального набора данных.
+// Встроенные поэтажные схемы Sherpa.
 import { useSyncExternalStore } from "react";
 import { renderPlan, prefix, readEdits, type Box } from "./mapEdits";
 import L from "leaflet";
@@ -20,22 +20,9 @@ export interface StyledEntry {
     ts: number;
 }
 
-let index: Promise<Record<string, StyledEntry>> | null = null;
-
 /** Индекс схем по шаблону адреса тайлов слоя. */
-export function loadStyled(): Promise<Record<string, StyledEntry>> {
-    if (!index) {
-        const fallback = fetch(dataUrl("maps/styled/index.json"))
-            .then(r => r.ok ? r.json() : {})
-            .catch(() => ({}));
-        index = Promise.all([fallback, import("./atlas")]).then(([local, { atlas }]) => ({ ...local, ...atlas }));
-    }
-    return index;
-}
-
-/** Сбросить после обновления данных. */
-export function resetStyled() {
-    index = null;
+export async function loadStyled(): Promise<Record<string, StyledEntry>> {
+    return (await import("./atlas")).atlas;
 }
 
 export const styledUrl = (e: StyledEntry) => e.plan && e.box

@@ -22,6 +22,7 @@ export const OBJECTIVE_LABEL: Record<string, string> = {
     taskStatus: "Квест",
     sellItem: "Продать",
     dialogue: "Диалог",
+    taskStep: "Цель",
 };
 
 // ---------- выбор квестов для плана ----------
@@ -64,18 +65,26 @@ export function statusOf(p: Player, taskId: string) {
 export function isAvailable(task: Task, p: Player): boolean {
     if (p.tasks[task.id]) return false;
     if (task.minPlayerLevel > p.level) return false;
-    return task.requires.every((r) => {
-        const s = p.tasks[r.task];
-        if (r.status.includes("complete") && s === "done") return true;
-        if (r.status.includes("active") && (s === "active" || s === "done")) return true;
+    const meets = (r: Task["requires"][number]) => {
         // Требование «провален» нельзя проверить без игры — не блокируем.
-        return r.status.every((x) => x === "failed");
-    });
+        if (r.status.every((x) => x === "failed")) return true;
+        return [r.task, ...(r.aliases ?? [])].some((id) => {
+            const s = p.tasks[id];
+            if (s === "done") return r.status.includes("complete") || r.status.includes("active");
+            return s === "active" && r.status.includes("active");
+        });
+    };
+    const groups = new Map<string, boolean>();
+    for (const r of task.requires) {
+        if (r.orGroup) groups.set(r.orGroup, groups.get(r.orGroup) || meets(r));
+        else if (!meets(r)) return false;
+    }
+    return [...groups.values()].every(Boolean);
 }
 
 /** Квест относится к карте: указана карта или у целей есть зоны на ней. */
 export function taskOnMap(task: Task, mapKey: string): boolean {
-    if (task.map === mapKey) return true;
+    if (task.map === mapKey || task.maps?.includes(mapKey)) return true;
     return task.objectives.some((o) => o.maps.includes(mapKey));
 }
 

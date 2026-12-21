@@ -5,7 +5,7 @@
   "description": "Проводник по квестам Escape from Tarkov: карты, маршруты, нужные предметы",
   "type": "module",
   "scripts": {
-    "sync": "node scripts/sync-data.mjs && electron scripts/style-maps.mjs",
+    "sync": "node scripts/sync-data.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
@@ -15,9 +15,9 @@
     "dist": "node scripts/make-license.mjs && npm run build && electron-builder --win --publish never",
     "icon": "electron scripts/make-icon.mjs",
     "sync:data": "node scripts/sync-data.mjs",
+    "download:maps": "node scripts/download-maps.mjs",
     "prebuild": "node scripts/copy-ocr.mjs",
-    "predev": "node scripts/copy-ocr.mjs",
-    "sync:quests": "node scripts/sync-market-quests.mjs"
+    "predev": "node scripts/copy-ocr.mjs"
   },
   "devDependencies": {
     "@fontsource/roboto-condensed": "5.3.1",
@@ -49,9 +49,6 @@
       "dist/**",
       "electron/**",
       "scripts/sync-data.mjs",
-      "scripts/market-quests.json",
-      "scripts/quest-overrides.json",
-      "scripts/sync-market-quests.mjs",
       "package.json"
     ],
     "asar": true,
