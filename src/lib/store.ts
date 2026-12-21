@@ -1,3 +1,4 @@
+import { ui } from "./i18n.ts";
 // Локальное хранение прогресса в браузере (localStorage), импорт и экспорт в файл.
 
 import { useEffect, useRef, useState } from "react";
@@ -56,7 +57,7 @@ function parse(raw: string | null): AppState | null {
         if (s.version !== 1 || !Array.isArray(s.players) || !s.players.length) return null;
         sanitizePlayers(s);
         // старые имена по умолчанию → «Игрок N»
-        s.players = s.players.map((p, i) => (p.name === "Я" || p.name === "Друг" ? { ...p, name: `Игрок ${i + 1}` } : p));
+        s.players = s.players.map((p, i) => (p.name === "Я" || p.name === "Друг" ? { ...p, name: ui`Игрок ${i + 1}` } : p));
         return s;
     } catch {
         return null; // повреждённые данные
@@ -112,9 +113,9 @@ export function exportState(state: AppState) {
 }
 
 export async function importState(file: File): Promise<AppState> {
-    if (file.size > 20_000_000) throw new Error("Слишком большой файл");
+    if (file.size > 20_000_000) throw new Error(ui("Слишком большой файл"));
     const s = JSON.parse(await file.text()) as AppState;
-    if (s.version !== 1 || !Array.isArray(s.players) || !s.players.length) throw new Error("Это не файл прогресса Sherpa");
+    if (s.version !== 1 || !Array.isArray(s.players) || !s.players.length) throw new Error(ui("Это не файл прогресса Sherpa"));
     // файл мог прийти от другого человека — приводим к ожидаемому виду
     sanitizePlayers(s);
     return s;
@@ -126,7 +127,7 @@ function sanitizePlayers(s: AppState) {
         .map((p, i) => ({
             id: p.id.slice(0, 40),
             sharedAt: typeof p.sharedAt === "number" ? p.sharedAt : undefined,
-            name: String(p.name ?? `Игрок ${i + 1}`).slice(0, 40),
+            name: String(p.name ?? ui`Игрок ${i + 1}`).slice(0, 40),
             color: safeColor(p.color),
             level: Math.min(79, Math.max(1, Number(p.level) || 1)),
             tasks: p.tasks && typeof p.tasks === "object" ? p.tasks : {},

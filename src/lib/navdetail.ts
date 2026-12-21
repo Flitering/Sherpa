@@ -266,7 +266,8 @@ const LAYER_RU: Record<string, string> = {
     "Second Level": "2 уровень",
     Technical: "техэтаж",
 };
-export const layerRu = (n: string) => LAYER_RU[n] ?? n;
+import { isEnglish, ui } from "./i18n";
+export const layerRu = (n: string) => isEnglish() ? n : LAYER_RU[n] ?? n;
 
 /**
  * Маршрут from → to с подробностями у цели.
@@ -335,19 +336,19 @@ export function describeRoute(r: DetailRoute): string[] {
         const e = ev[i];
         // вход и сразу выход (без лестниц) — просто проход сквозь здание
         if (e.kind === "door-in" && ev[i + 1]?.kind === "door-out") {
-            if (out[out.length - 1] !== "сквозь здание") out.push("сквозь здание");
+            if (out[out.length - 1] !== ui("сквозь здание")) out.push(ui("сквозь здание"));
             i++;
             continue;
         }
         if (e.kind === "door-out" && ev[i + 1]?.kind === "door-in" && i + 2 < ev.length) {
             // выход и вход в соседнее здание — через двор
-            out.push("через двор");
+            out.push(ui("через двор"));
             i++;
             continue;
         }
-        if (e.kind === "door-in") out.push("вход в здание");
-        else if (e.kind === "door-out") out.push("выход на улицу");
-        else out.push(`${e.kind === "up" ? "▲ подняться" : "▼ спуститься"} на ${layerRu(e.toLayerName ?? "")}`);
+        if (e.kind === "door-in") out.push(ui("вход в здание"));
+        else if (e.kind === "door-out") out.push(ui("выход на улицу"));
+        else out.push(ui`${e.kind === "up" ? ui("▲ подняться") : ui("▼ спуститься")} на ${layerRu(e.toLayerName ?? "")}`);
     }
     // склеиваем подряд идущие подъёмы: «▲ на 2 этаж, ▲ на 3 этаж» → «▲ подняться на 3 этаж»
     const merged: string[] = [];
@@ -356,6 +357,6 @@ export function describeRoute(r: DetailRoute): string[] {
         if (prev && prev.slice(0, 2) === s.slice(0, 2) && (s.startsWith("▲") || s.startsWith("▼"))) merged[merged.length - 1] = s;
         else merged.push(s);
     }
-    merged.push(`цель (${layerRu(r.targetLayer.name)})`);
+    merged.push(ui`цель (${layerRu(r.targetLayer.name)})`);
     return merged;
 }

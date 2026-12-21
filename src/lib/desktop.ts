@@ -58,6 +58,7 @@ export interface UpdateState {
     error?: string;
 }
 export interface AppPrefs {
+    language?: "ru" | "en";
     /** Крестик прячет окно в трей, а не закрывает приложение. */
     closeToTray: boolean;
 }

@@ -1,3 +1,4 @@
+import { ui, pointName } from "../lib/i18n";
 import { exitSvg } from "../lib/exitIcon";
 import type { Section } from "../lib/passages";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -74,7 +75,7 @@ function stairMarker(g: L.LayerGroup, section: Section) {
     L.marker(toLatLng({ x: end[0], z: end[1] }), {
         icon: L.divIcon({ className: "detail-ev stair", html: escapeHtml(section.stair), iconSize: [0, 0] }),
         zIndexOffset: 1500,
-    }).bindTooltip((section.transition ?? "Лестница") + " · " + escapeHtml(section.stair)).addTo(g);
+    }).bindTooltip(ui(section.transition ?? "Лестница") + " · " + escapeHtml(section.stair)).addTo(g);
 }
 
 function MapView(props: Props) {
@@ -99,7 +100,7 @@ function MapView(props: Props) {
 
     const levels: MapLayer[] = useMemo(() => display.layers.filter((l) => l.svgLayer || l.tilePath), [display]);
     const decks = useMemo(() => levels.map((l, i) => ({
-        id: l.tilePath === display.tilePath ? -1 : i, name: LEVEL_RU[l.name] ?? l.name, y: l.extents?.[0]?.height[0] ?? 0,
+        id: l.tilePath === display.tilePath ? -1 : i, name: ui(LEVEL_RU[l.name] ?? l.name), y: l.extents?.[0]?.height[0] ?? 0,
     })).sort((a, b) => a.y - b.y), [levels, display]);
     const taskFloors = new Set<number>();
     if (display.key === "icebreaker") {
@@ -299,10 +300,10 @@ function MapView(props: Props) {
         b.textContent = title;
         const d = document.createElement("div");
         d.className = "muted";
-        d.textContent = left > 1 ? `Мест для проверки: ${left}` : "Последнее место";
+        d.textContent = left > 1 ? ui`Мест для проверки: ${left}` : ui("Последнее место");
         const btn = document.createElement("button");
-        btn.textContent = "✗ Здесь нет";
-        btn.title = "Предмета на этом месте нет — убрать его и перестроить маршрут";
+        btn.textContent = ui("✗ Здесь нет");
+        btn.title = ui("Предмета на этом месте нет — убрать его и перестроить маршрут");
         btn.onclick = () => {
             m.closePopup();
             onEmptyRef.current?.(stopId, point);
@@ -411,15 +412,15 @@ function MapView(props: Props) {
         // невидимые контуры для подсказок над теплом
         const tipZone = (outline: [number, number][], text: string) =>
             L.polygon(ll(outline), { stroke: false, fillOpacity: 0, className: "heat-hit" }).bindTooltip(text, { sticky: true }).addTo(g);
-        for (const a of gameMap.artillery) if (a.outline) tipZone(a.outline, "Зона миномётного обстрела (во время обстрела — укрыться)");
-        for (const h of hzClasses.heat) tipZone(h.outline!, "Работают снайперы-дикие: простреливается, проходить быстро");
+        for (const a of gameMap.artillery) if (a.outline) tipZone(a.outline, ui("Зона миномётного обстрела (во время обстрела — укрыться)"));
+        for (const h of hzClasses.heat) tipZone(h.outline!, ui("Работают снайперы-дикие: простреливается, проходить быстро"));
         // килбоксы — чёткие блоки, маршрут через них не идёт
         for (const h of hzClasses.killbox) {
             const mine = h.type === "minefield";
             const pit = h.type === "pit";
-            const tip = pit ? "Яма с шипами. Может быть открыта, маршрут идёт в обход."
-                : mine ? "Минное поле — не заходить"
-                : h.type === "hazard" ? "Ловушка — проход закрыт" : "Килбокс: простреливается снайперами, проход закрыт";
+            const tip = pit ? ui("Яма с шипами. Может быть открыта, маршрут идёт в обход.")
+                : mine ? ui("Минное поле — не заходить")
+                : h.type === "hazard" ? ui("Ловушка — проход закрыт") : ui("Килбокс: простреливается снайперами, проход закрыт");
             L.polygon(ll(h.outline!), { className: mine ? "minefield" : pit ? "killbox pit" : "killbox", weight: 2 })
                 .bindTooltip(tip, { sticky: true })
                 .addTo(g);
@@ -428,10 +429,10 @@ function MapView(props: Props) {
         ensureHatch(lmap.current);
         for (const s of gameMap.stationary) {
             L.marker(toLatLng(s.position), {
-                icon: L.divIcon({ className: "stationary " + s.type + lvl(s.position), html: s.type === "ags" ? "АГС" : "У", iconSize: [0, 0] }),
+                icon: L.divIcon({ className: "stationary " + s.type + lvl(s.position), html: s.type === "ags" ? ui("АГС") : ui("У"), iconSize: [0, 0] }),
                 keyboard: false,
             })
-                .bindTooltip(s.type === "ags" ? "АГС-30 — станковый гранатомёт" : escapeHtml(s.name || "НСВ Утёс") + " — крупнокалиберный пулемёт", { direction: "top" })
+                .bindTooltip(s.type === "ags" ? ui("АГС-30 — станковый гранатомёт") : escapeHtml(s.name || ui("НСВ Утёс")) + ui(" — крупнокалиберный пулемёт"), { direction: "top" })
                 .addTo(g);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -449,7 +450,7 @@ function MapView(props: Props) {
             if (e.faction === "scav" || (inside && lvl(e.position))) continue;
             const chosen = chosenExtract === e.name;
             const off = props.availableExtracts && !props.availableExtracts.has(e.name);
-            const cond = e.paid ? " · платный" : e.needsSwitch ? " · нужен рубильник" : "";
+            const cond = e.paid ? ui(" · платный") : e.needsSwitch ? ui(" · нужен рубильник") : "";
             const marker = L.marker(toLatLng(e.position), {
                 icon: L.divIcon({
                     className: "extract" + (chosen ? " chosen" : "") + (off ? " unavailable" : "") + lvl(e.position),
@@ -459,10 +460,10 @@ function MapView(props: Props) {
                 keyboard: false,
                 zIndexOffset: chosen ? 900 : 0,
             })
-                .bindTooltip(`Выход: ${escapeHtml(e.name)}${e.faction === "shared" ? " (общий)" : ""}${cond}${off ? " — недоступен в этом рейде" : ""}`, { direction: "top" })
+                .bindTooltip(ui`Выход: ${escapeHtml(pointName(e))}${e.faction === "shared" ? ui(" (общий)") : ""}${cond}${off ? ui(" — недоступен в этом рейде") : ""}`, { direction: "top" })
                 .addTo(g);
             if (inside && !off && !lvl(e.position) && (!props.plan.raids.length || chosen || zoom >= 4)) {
-                marker.unbindTooltip().bindTooltip(escapeHtml(e.name + cond), {
+                marker.unbindTooltip().bindTooltip(escapeHtml(pointName(e) + cond), {
                     permanent: true, className: "indoor-exit",
                     direction: gameMap.key === "the-labyrinth" ? (e.paid ? "bottom" : "top") : "auto",
                     offset: gameMap.key === "the-labyrinth" ? [0, e.paid ? 14 : -14] : [14, 0],
@@ -474,7 +475,7 @@ function MapView(props: Props) {
                 icon: L.divIcon({ className: "transit" + lvl(t.position), html: "⇄", iconSize: [18, 18] }),
                 keyboard: false,
             })
-                .bindTooltip(escapeHtml(t.name), { direction: "top" })
+                .bindTooltip(escapeHtml(pointName(t)), { direction: "top" })
                 .addTo(g);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -497,7 +498,7 @@ function MapView(props: Props) {
                     d.className = "muted";
                     d.textContent = o.text;
                     const btn = document.createElement("button");
-                    btn.textContent = "Взять квест";
+                    btn.textContent = ui("Взять квест");
                     btn.onclick = () => onTakeRef.current(task.id);
                     popup.append(b, d, btn);
                     L.circleMarker(toLatLng(pt.position), {
@@ -550,7 +551,7 @@ function MapView(props: Props) {
                         zIndexOffset: dim ? -100 : 500,
                     });
                     m.bindTooltip(
-                        `<b>${escapeHtml(st.stop.task.name)}</b><br>${escapeHtml(st.stop.objective.text)}<br><span class="muted">Возможное место ${pi + 1} из ${total} — маршрут ведёт к ближайшему${pt.approx ? "<br>приблизительное место по данным сообщества" : ""}</span>`,
+                        ui`<b>${escapeHtml(st.stop.task.name)}</b><br>${escapeHtml(st.stop.objective.text)}<br><span class="muted">Возможное место ${pi + 1} из ${total} — маршрут ведёт к ближайшему${pt.approx ? ui("<br>приблизительное место по данным сообщества") : ""}</span>`,
                         { direction: "top", offset: [0, -8] },
                     );
                     m.on("click", () => onSelectRef.current(st.stop.id, ri));
@@ -578,7 +579,7 @@ function MapView(props: Props) {
             }
             if (raid.spawn && !dim && (!inside || !lvl(raid.spawn))) {
                 L.marker(toLatLng(raid.spawn), { icon: L.divIcon({ className: "spawn-pin", html: "S", iconSize: [18, 18] }) })
-                    .bindTooltip(raid.startHere ? "Старт маршрута — твоя позиция (по скриншоту)" : raid.spawnKnown ? "Точка спавна (по скриншоту)" : "Вероятный спавн (ближайший к первой точке)")
+                    .bindTooltip(raid.startHere ? ui("Старт маршрута — твоя позиция (по скриншоту)") : raid.spawnKnown ? ui("Точка спавна (по скриншоту)") : ui("Вероятный спавн (ближайший к первой точке)"))
                     .addTo(g);
             }
             raid.steps.forEach((s, i) => {
@@ -600,13 +601,13 @@ function MapView(props: Props) {
                 if (pt?.landmark) {
                     L.circleMarker(toLatLng(pt.landmark), {
                         radius: 5, color: "#ffda86", weight: 2, fillColor: "#201b10", fillOpacity: 0.85,
-                    }).bindTooltip("Ориентир цели · " + escapeHtml(s.stop.objective.text)).addTo(g);
+                    }).bindTooltip(ui("Ориентир цели · ") + escapeHtml(s.stop.objective.text)).addTo(g);
                 }
                 const destination = floorIndex(display, s.point);
-                const floorName = destination === -1 && display.key === "the-lab" ? "1 этаж" : decks.find(d => d.id === destination)?.name;
-                const where = (pt?.landmark ? "<br>Точка подхода. Цель отмечена кружком." : "") + (inside && floorName ? `<br><b>${escapeHtml(floorName)}</b>` : "") +
-                    (places > 1 ? `<br><span class="muted">Одно из ${places} возможных мест, ближайшее по маршруту</span>` : "") +
-                    (pt?.approx ? `<br><span class="muted">приблизительное место по данным сообщества</span>` : "");
+                const floorName = destination === -1 && display.key === "the-lab" ? ui("1 этаж") : decks.find(d => d.id === destination)?.name;
+                const where = (pt?.landmark ? ui("<br>Точка подхода. Цель отмечена кружком.") : "") + (inside && floorName ? `<br><b>${escapeHtml(floorName)}</b>` : "") +
+                    (places > 1 ? ui`<br><span class="muted">Одно из ${places} возможных мест, ближайшее по маршруту</span>` : "") +
+                    (pt?.approx ? ui`<br><span class="muted">приблизительное место по данным сообщества</span>` : "");
                 m.bindTooltip(`<b>${escapeHtml(s.stop.task.name)}</b><br>${escapeHtml(s.stop.objective.text)}${where}`, { direction: "top", offset: [0, -12] });
                 m.on("click", () => onSelectRef.current(s.stop.id, ri));
                 if (canEmpty && !done && places > 1) emptyPopup(m, s.stop.id, s.point, s.stop.task.name, places);
@@ -722,12 +723,12 @@ function MapView(props: Props) {
         for (const e of r.events) {
             if (props.follow && e.layerName !== r.segments[0]?.layerName) continue;
             const isStair = e.kind === "up" || e.kind === "down";
-            const html = e.kind === "door-in" ? "ВХОД" : e.kind === "door-out" ? "ВЫХОД" : `${e.kind === "up" ? "▲" : "▼"} ${layerRu(e.toLayerName ?? "")}`;
+            const html = e.kind === "door-in" ? ui("ВХОД") : e.kind === "door-out" ? ui("ВЫХОД") : `${e.kind === "up" ? "▲" : "▼"} ${layerRu(e.toLayerName ?? "")}`;
             L.marker(toLatLng(e), {
                 icon: L.divIcon({ className: "detail-ev" + (isStair ? " stair" : " door"), html, iconSize: [0, 0] }),
                 zIndexOffset: 1500,
             })
-                .bindTooltip(isStair ? `Лестница: ${escapeHtml(layerRu(e.layerName))} → ${escapeHtml(layerRu(e.toLayerName ?? ""))}` : html === "ВХОД" ? "Вход в здание" : "Выход на улицу")
+                .bindTooltip(isStair ? ui`Лестница: ${escapeHtml(layerRu(e.layerName))} → ${escapeHtml(layerRu(e.toLayerName ?? ""))}` : e.kind === "door-in" ? ui("Вход в здание") : ui("Выход на улицу"))
                 .addTo(g);
         }
     }, [props.detail, props.follow, currentSvgLayer, gameMap.key, useTile]);
@@ -765,69 +766,69 @@ function MapView(props: Props) {
         <div className={inside ? "map-wrap indoor-map" : "map-wrap"}>
             <div ref={el} className="leaflet-host" key={gameMap.key + style} />
             {edit && <div className="story-correct">
-                <strong>Перетащите ромб на нужное место</strong>
+                <strong>{ui("Перетащите ромб на нужное место")}</strong>
                 <button onClick={() => {
                     if (!draft.current) return;
                     const range = levels[level]?.extents?.[0]?.height;
                     const y = range ? Math.max(range[0]+.05,Math.min(range[1]-.05,draft.current.y)) :
                         display.key === "icebreaker" ? 19.2 : inside ? 0 : draft.current.y;
                     props.onCorrect(edit,{...draft.current,y});
-                }}>Сохранить</button>
-                <button onClick={()=>props.onCorrect(edit)}>Исходная точка</button>
-                <button onClick={()=>props.onCorrect("")}>Закрыть</button>
+                }}>{ui("Сохранить")}</button>
+                <button onClick={()=>props.onCorrect(edit)}>{ui("Исходная точка")}</button>
+                <button onClick={()=>props.onCorrect("")}>{ui("Закрыть")}</button>
             </div>}
             {inside && <div className="indoor-panel">
                 <div className="indoor-title">{gameMap.name}</div>
                 {display.key === "icebreaker" ? <div className="deck">
-                    <button title="Палубой ниже" disabled={deck <= 0} onClick={() => selectDeck(decks[deck - 1].id)}>↓</button>
-                    <select aria-label="Палуба" value={level} onChange={e => selectDeck(Number(e.target.value))}>
-                        {decks.map((d, i) => <option key={d.id} value={d.id}>{String(i).padStart(2, "0")} · {d.name}{taskFloors.has(d.id) ? " · цель" : ""}</option>)}
+                    <button title={ui("Палубой ниже")} disabled={deck <= 0} onClick={() => selectDeck(decks[deck - 1].id)}>↓</button>
+                    <select aria-label={ui("Палуба")} value={level} onChange={e => selectDeck(Number(e.target.value))}>
+                        {decks.map((d, i) => <option key={d.id} value={d.id}>{String(i).padStart(2, "0")} · {d.name}{taskFloors.has(d.id) ? ui(" · цель") : ""}</option>)}
                     </select>
-                    <button title="Палубой выше" disabled={deck < 0 || deck >= decks.length - 1} onClick={() => selectDeck(decks[deck + 1].id)}>↑</button>
+                    <button title={ui("Палубой выше")} disabled={deck < 0 || deck >= decks.length - 1} onClick={() => selectDeck(decks[deck + 1].id)}>↑</button>
                 </div> : levels.length ? <div className="deck">
-                    {[...decks, { id: -1, name: "1 этаж", y: 0 }].sort((a, b) => a.y - b.y).map(d =>
+                    {[...decks, { id: -1, name: ui("1 этаж"), y: 0 }].sort((a, b) => a.y - b.y).map(d =>
                         <button key={d.id} aria-pressed={level === d.id} onClick={() => setLevel(d.id)}>{d.name}</button>)}
                 </div> : null}
                 <div className="deck">
-                    <select aria-label="Детализация карты" className="detail-mode" value={detailMode}
+                    <select aria-label={ui("Детализация карты")} className="detail-mode" value={detailMode}
                         onChange={e => setDetailMode(e.target.value as typeof detailMode)}
-                        title="SVG Sherpa доступна без сети. В режиме «Авто» при приближении загружаются тайлы Tarkov.dev.">
-                        <option value="auto">Авто{showHD ? " · HD" : ""}</option>
+                        title={ui("SVG Sherpa доступна без сети. В режиме «Авто» при приближении загружаются тайлы Tarkov.dev.")}>
+                        <option value="auto">{ui("Авто")}{showHD ? " · HD" : ""}</option>
                         <option value="plan">SVG Sherpa</option>
                         <option value="hd">HD</option>
                     </select>
                     {editable?.box && editable.plan && <button onClick={() => setEditor({
                         entry: editable,
-                        title: [gameMap.name, decks[deck]?.name ?? (levels.length ? "1 этаж" : "")].filter(Boolean).join(" · "),
-                    })}>Редактор</button>}
+                        title: [gameMap.name, decks[deck]?.name ?? (levels.length ? ui("1 этаж") : "")].filter(Boolean).join(" · "),
+                    })}>{ui("Редактор")}</button>}
                     {editor && <MapEditor {...editor} close={saved => {
                         if (saved) setDetailMode("plan");
                         setEditor(null);
                     }} />}
                 </div>
-                {tileError && <span className="tile-note">HD недоступна. Показана локальная схема.</span>}
+                {tileError && <span className="tile-note">{ui("HD недоступна. Показана локальная схема.")}</span>}
             </div>}
             {levels.length > 0 && !inside && (
                 <div className="levels">
                     <button className={level === -1 ? "on" : ""} onClick={() => setLevel(-1)}>
-                        Основной
+                        {ui("Основной")}
                     </button>
                     {levels.map((l, i) => (
                         <button key={l.name} className={level === i ? "on" : ""} onClick={() => setLevel(i)}>
-                            {LEVEL_RU[l.name] ?? l.name}
+                            {ui(LEVEL_RU[l.name] ?? l.name)}
                         </button>
                     ))}
                 </div>
             )}
             {hasBoth && (
                 <div className="styles">
-                    <button className={style === "svg" ? "on" : ""} onClick={() => setStyle("svg")}>Схема</button>
-                    <button className={style === "tile" ? "on" : ""} onClick={() => setStyle("tile")}>Спутник</button>
+                    <button className={style === "svg" ? "on" : ""} onClick={() => setStyle("svg")}>{ui("Схема")}</button>
+                    <button className={style === "tile" ? "on" : ""} onClick={() => setStyle("tile")}>{ui("Спутник")}</button>
                 </div>
             )}
             <div className="map-credit">
                 {inside && !showHD ? "SHERPA · SVG" : (
-                    <>Карта {display.author ? <a href={display.authorLink} target="_blank" rel="noreferrer">{display.author}</a> : "tarkov.dev"} · данные tarkov.dev</>
+                    <>{ui("Карта")} {display.author ? <a href={display.authorLink} target="_blank" rel="noreferrer">{display.author}</a> : "tarkov.dev"} {ui("· данные tarkov.dev")}</>
                 )}
             </div>
         </div>

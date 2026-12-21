@@ -1,3 +1,4 @@
+import { ui } from "./i18n.ts";
 import type { MapDisplay, MapLabel, Vec3 } from "../types";
 import { onLevel } from "./crs";
 
@@ -38,22 +39,22 @@ export function floorLabels(display: MapDisplay, url?: string): MapLabel[] {
     if (display.labels.length || !url) return display.labels;
     const label = (text: string, x: number, z: number, size = 70) => ({ text, x, z, size, rotation: 0 });
     if (display.key === "the-labyrinth") return [
-        label("Центральный зал", 2.5, 22), label("Западный тоннель", -9, -33, 40),
-        label("Галерея", 9, 28, 40), label("Восточный тоннель", 8, 62, 40),
+        label(ui("Центральный зал"), 2.5, 22), label(ui("Западный тоннель"), -9, -33, 40),
+        label(ui("Галерея"), 9, 28, 40), label(ui("Восточный тоннель"), 8, 62, 40),
     ];
     if (display.key !== "icebreaker") return display.labels;
     const deck = Number(url.split("/").at(-4)?.slice(0, 2));
-    const cabins = label("Каюты", 6.6, 28);
+    const cabins = label(ui("Каюты"), 6.6, 28);
     const marks = [
-        label("Пункт управления", 0, -19), label("Машинное отделение", 0, -10),
-        label("Верхний ярус", 4, -24), label("Нижние насосы", 0, -24),
-        label("Топливные насосы", 4, -24), label("Склад", 0, 28),
-        label("Лазарет", 0, 29), label("Вертолётная площадка", 0, -48),
-        label("Спортзал и столовая", 0, 30), cabins, cabins, label("Каюты", 0, 16),
-        label("Офицерские каюты", 0, 45), label("Наружная галерея", 0, 45),
-        label("Мостик", 0, 40), label("Крыша мостика", 0, 41),
+        label(ui("Пункт управления"), 0, -19), label(ui("Машинное отделение"), 0, -10),
+        label(ui("Верхний ярус"), 4, -24), label(ui("Нижние насосы"), 0, -24),
+        label(ui("Топливные насосы"), 4, -24), label(ui("Склад"), 0, 28),
+        label(ui("Лазарет"), 0, 29), label(ui("Вертолётная площадка"), 0, -48),
+        label(ui("Спортзал и столовая"), 0, 30), cabins, cabins, label(ui("Каюты"), 0, 16),
+        label(ui("Офицерские каюты"), 0, 45), label(ui("Наружная галерея"), 0, 45),
+        label(ui("Мостик"), 0, 40), label(ui("Крыша мостика"), 0, 41),
     ];
-    if (deck === 7) return [marks[deck], label("Лестница 06 / 08", 0, 46)];
+    if (deck === 7) return [marks[deck], label(ui("Лестница 06 / 08"), 0, 46)];
     return marks[deck] ? [marks[deck]] : [];
 }
 

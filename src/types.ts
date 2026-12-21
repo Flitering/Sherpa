@@ -58,6 +58,7 @@ export interface Objective {
 }
 
 export interface Task {
+    scanNames?: string[];
     id: string;
     name: string;
     trader: string;

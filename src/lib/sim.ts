@@ -1,3 +1,4 @@
+import { ui } from "./i18n.ts";
 import type { Vec3 } from "../types";
 import type { Raid } from "./raids";
 import type { PlayerFix } from "./navigator";
@@ -170,15 +171,15 @@ export function simFix(s: SimState, mapKey: string): PlayerFix & { mapKey: strin
         heading: (Math.atan2(s.forward.x, s.forward.z) * 180) / Math.PI,
         forward: s.forward,
         time: Date.now(),
-        file: "симулятор",
+        file: ui("симулятор"),
         mapKey,
     };
 }
 
 /** Отладочная строчка: сколько прошли и к какой точке пути идём. */
 export function simText(s: SimState): string {
-    const walked = `пройдено ${Math.round(s.walked)} м`;
-    if (s.mode === "manual") return `${walked} · ждём клика по карте или перетаскивания маркера`;
-    const to = s.mode === "wander" ? "случайная точка" : s.track.length ? `точке ${Math.min(s.leg + 1, s.track.length)} из ${s.track.length}` : "нечего";
-    return `${walked} · ${s.done ? "маршрут пройден" : `идём к ${to}`}`;
+    const walked = ui`пройдено ${Math.round(s.walked)} м`;
+    if (s.mode === "manual") return ui`${walked} · ждём клика по карте или перетаскивания маркера`;
+    const to = s.mode === "wander" ? ui("случайная точка") : s.track.length ? ui`точке ${Math.min(s.leg + 1, s.track.length)} из ${s.track.length}` : ui("нечего");
+    return `${walked} · ${s.done ? ui("маршрут пройден") : ui`идём к ${to}`}`;
 }

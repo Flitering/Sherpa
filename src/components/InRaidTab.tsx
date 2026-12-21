@@ -1,3 +1,4 @@
+import { ui } from "../lib/i18n";
 // Вкладка «В рейде»: всё, что происходит в текущем рейде.
 // Сверху — журнал изменений квестов за рейд (его можно откатывать построчно), ниже — plain-список
 // квестов рейда: у каждого номера точек маршрута («1.2», как на карте и во «Вкладке Рейды»),
@@ -58,9 +59,9 @@ export default function InRaidTab({ session, bundle, players, mapKey, mapName, t
         return (
             <div className="tab">
                 <div className="panel-title">
-                    <span>В рейде · {mapName}</span>
+                    <span>{ui("В рейде ·")} {mapName}</span>
                 </div>
-                <p className="empty">Рейд ещё не начат. Как только начнёшь — здесь появятся квесты этого рейда, их изменения и «Отменить».</p>
+                <p className="empty">{ui("Рейд ещё не начат. Как только начнёшь — здесь появятся квесты этого рейда, их изменения и «Отменить».")}</p>
             </div>
         );
 
@@ -92,7 +93,7 @@ export default function InRaidTab({ session, bundle, players, mapKey, mapName, t
         return own.length > 0 && own.every((pl) => !!pl.objectivesDone[o.id]);
     };
     const dots = (list: Player[]) => list.map((pl) => <span key={pl.id} style={{ color: pl.color }}>● {pl.name}</span>);
-    const time = (ts: number) => new Date(ts).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const time = (ts: number) => new Date(ts).toLocaleTimeString(document.documentElement.lang, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
     /** Все места подзадачи с переходом на карту; активное (то, куда ведём сейчас) помечено. */
     const locList = (o: Objective, st?: RaidStep) => {
@@ -102,14 +103,14 @@ export default function InRaidTab({ session, bundle, players, mapKey, mapName, t
                 {pts.map((pt, i) => {
                     const here = st ? samePos(pt.position, st.point) : i === 0;
                     return (
-                        <button key={i} className={"loc" + (here ? " here" : "")} onClick={(e) => { e.stopPropagation(); onFocus(pt.position); }} title="Показать на карте">
+                        <button key={i} className={"loc" + (here ? " here" : "")} onClick={(e) => { e.stopPropagation(); onFocus(pt.position); }} title={ui("Показать на карте")}>
                             <span className="num">{i + 1}</span>
                             <span className="loc-name">
-                                {pt.kind === "zone" ? "зона" : "предмет"}
-                                {pt.approx ? " · приблизительно" : ""}
-                                {pt.top !== undefined ? ` · этаж ${pt.top}${pt.bottom !== undefined && pt.bottom !== pt.top ? `–${pt.bottom}` : ""}` : ""}
+                                {pt.kind === "zone" ? ui("зона") : ui("предмет")}
+                                {pt.approx ? ui(" · приблизительно") : ""}
+                                {pt.top !== undefined ? ui` · этаж ${pt.top}${pt.bottom !== undefined && pt.bottom !== pt.top ? `–${pt.bottom}` : ""}` : ""}
                             </span>
-                            {here && st && <span className="loc-here">ведём сюда</span>}
+                            {here && st && <span className="loc-here">{ui("ведём сюда")}</span>}
                         </button>
                     );
                 })}
@@ -131,40 +132,40 @@ export default function InRaidTab({ session, bundle, players, mapKey, mapName, t
         const otherMaps = [...new Set(o.maps)].map((k) => bundle.maps.find((m) => m.key === k)?.name ?? k).join(", ");
         return (
             <li key={o.id} className={`subtask${done ? " done" : ""}${sk ? " skipped" : ""}${current ? " cur" : ""}`}
-                onClick={() => focusPoint && onFocus(focusPoint)} title={focusPoint ? "Показать на карте" : undefined}>
+                onClick={() => focusPoint && onFocus(focusPoint)} title={focusPoint ? ui("Показать на карте") : undefined}>
                 <input type="checkbox" checked={done} disabled={!own.length}
                     onClick={(e) => e.stopPropagation()}
                     onChange={() => onObjective(task, o.id, !done, st?.stop.id)}
-                    title={done ? "Снять отметку у всех владельцев" : own.length ? "Отметить выполненной у всех владельцев" : "Квест не взят ни одним игроком"} />
+                    title={done ? ui("Снять отметку у всех владельцев") : own.length ? ui("Отметить выполненной у всех владельцев") : ui("Квест не взят ни одним игроком")} />
                 <div className="sub-body">
                     <div className="desc">
-                        {label && <span className="num" title={`Точка маршрута ${label}`}>{label}</span>}
-                        <b>{OBJECTIVE_LABEL[o.type] ?? o.type}</b> {o.text}
-                        {o.optional && <small className="muted"> · необязательно</small>}
-                        {current && <span className="tag-cur">сейчас</span>}
-                        {sk && <span className="warn"> пропущена</span>}
+                        {label && <span className="num" title={ui`Точка маршрута ${label}`}>{label}</span>}
+                        <b>{ui(OBJECTIVE_LABEL[o.type] ?? o.type)}</b> {o.text}
+                        {o.optional && <small className="muted"> {ui("· необязательно")}</small>}
+                        {current && <span className="tag-cur">{ui("сейчас")}</span>}
+                        {sk && <span className="warn"> {ui("пропущена")}</span>}
                     </div>
                     <div className="meta">
-                        {st && <span>прибытие ~{fmtMin(st.eta)}</span>}
+                        {st && <span>{ui("прибытие ~")}{fmtMin(st.eta)}</span>}
                         {st && spots && <span>{spots}</span>}
-                        {!st && !!pts.length && <span>вне маршрута</span>}
-                        {!pts.length && (!!o.zones?.length || !!o.locations?.length) && <span>не на этой карте{otherMaps ? `: ${otherMaps}` : ""}</span>}
+                        {!st && !!pts.length && <span>{ui("вне маршрута")}</span>}
+                        {!pts.length && (!!o.zones?.length || !!o.locations?.length) && <span>{ui("не на этой карте")}{otherMaps ? `: ${otherMaps}` : ""}</span>}
                         {!!pts.length && pts.length > 1 && (
-                            <button className="link" onClick={(e) => { e.stopPropagation(); toggleLoc(o.id); }} title="Список всех мест цели">
-                                {openLoc.has(o.id) ? "▾" : "▸"} мест: {pts.length}
+                            <button className="link" onClick={(e) => { e.stopPropagation(); toggleLoc(o.id); }} title={ui("Список всех мест цели")}>
+                                {openLoc.has(o.id) ? "▾" : "▸"} {ui("мест:")} {pts.length}
                             </button>
                         )}
                         {!!own.length && !done && <span className="who-line">{dots(need)}</span>}
-                        {!own.length && <span className="muted">никто не брал</span>}
+                        {!own.length && <span className="muted">{ui("никто не брал")}</span>}
                     </div>
                     {openLoc.has(o.id) && locList(o, st)}
                     {st && !sk && (
                         <div className="sub-actions">
                             {canMarkEmpty(session, st) && (
                                 <button className="link" onClick={(e) => { e.stopPropagation(); onEmptyStop(st.stop.id); }}
-                                    title="Предмета здесь нет — убрать это место и перестроить маршрут">✗ здесь нет</button>
+                                    title={ui("Предмета здесь нет — убрать это место и перестроить маршрут")}>{ui("✗ здесь нет")}</button>
                             )}
-                            <button className="link" onClick={(e) => { e.stopPropagation(); onSkipStop(st.stop.id); }} title="Пройти мимо и закрыть квест позже">пропустить</button>
+                            <button className="link" onClick={(e) => { e.stopPropagation(); onSkipStop(st.stop.id); }} title={ui("Пройти мимо и закрыть квест позже")}>{ui("пропустить")}</button>
                         </div>
                     )}
                 </div>
@@ -191,19 +192,19 @@ export default function InRaidTab({ session, bundle, players, mapKey, mapName, t
     return (
         <div className="tab">
             <div className="panel-title">
-                <span>В рейде · {mapName}</span>
-                <small>{session.raid.name} · закрыто {doneCount} из {steps.length}{skipped.size ? ` · пропущено ${skipped.size}` : ""}</small>
-                <button className="link" onClick={onStop}>закончить рейд</button>
+                <span>{ui("В рейде ·")} {mapName}</span>
+                <small>{ui(session.raid.name)} {ui("· закрыто")} {doneCount} {ui("из")} {steps.length}{skipped.size ? ui` · пропущено ${skipped.size}` : ""}</small>
+                <button className="link" onClick={onStop}>{ui("закончить рейд")}</button>
             </div>
 
             <div className="panel-title">
-                <span>Изменения в рейде</span>
-                <small>{activity.length ? `${activity.length} · выполнено, пропущено, пустые места` : "пусто"}</small>
+                <span>{ui("Изменения в рейде")}</span>
+                <small>{activity.length ? ui`${activity.length} · выполнено, пропущено, пустые места` : ui("пусто")}</small>
             </div>
             <div className="row raid-undo">
-                <button disabled={!canUndo} onClick={onUndo} title={canUndo ? `Отменить: ${undoLabel}` : "Отменять нечего"}>↶ Отменить последнее</button>
-                <button disabled={!canRedo} onClick={onRedo} title={canRedo ? `Вернуть: ${redoLabel}` : "Возвращать нечего"}>↷ Вернуть</button>
-                <span className="hint">Ctrl+Z — отменить, Ctrl+Y — вернуть. У каждой записи ниже своя кнопка: «вернуть» откатывает и те действия, что были после неё, — вместе с маршрутом.</span>
+                <button disabled={!canUndo} onClick={onUndo} title={canUndo ? ui`Отменить: ${undoLabel}` : ui("Отменять нечего")}>{ui("↶ Отменить последнее")}</button>
+                <button disabled={!canRedo} onClick={onRedo} title={canRedo ? ui`Вернуть: ${redoLabel}` : ui("Возвращать нечего")}>{ui("↷ Вернуть")}</button>
+                <span className="hint">{ui("Ctrl+Z — отменить, Ctrl+Y — вернуть. У каждой записи ниже своя кнопка: «вернуть» откатывает и те действия, что были после неё, — вместе с маршрутом.")}</span>
             </div>
             {activity.length ? (
                 <ol className="act-list">
@@ -212,20 +213,20 @@ export default function InRaidTab({ session, bundle, players, mapKey, mapName, t
                             <span className="act-time">{time(a.ts)}</span>
                             <span className="act-label">{a.label}</span>
                             {a.applied ? (
-                                <button className="link" onClick={() => onRevert(a.id)} title="Отменить это действие. Откатываются и те, что были после него: маршрут после действия перестраивался дальше.">↶ вернуть</button>
+                                <button className="link" onClick={() => onRevert(a.id)} title={ui("Отменить это действие. Откатываются и те, что были после него: маршрут после действия перестраивался дальше.")}>{ui("↶ вернуть")}</button>
                             ) : (
-                                <button className="link" onClick={() => onRevert(a.id, true)} title="Применить это действие снова. Применяются и отменённые действия раньше него — иначе маршрут окажется в рассогласованном состоянии.">↷ применить снова</button>
+                                <button className="link" onClick={() => onRevert(a.id, true)} title={ui("Применить это действие снова. Применяются и отменённые действия раньше него — иначе маршрут окажется в рассогласованном состоянии.")}>{ui("↷ применить снова")}</button>
                             )}
                         </li>
                     ))}
                 </ol>
             ) : (
-                <p className="hint">За рейд ещё ничего не менялось. Здесь появятся отметки «выполнено», пропуски целей и пустые места — каждую можно будет вернуть.</p>
+                <p className="hint">{ui("За рейд ещё ничего не менялось. Здесь появятся отметки «выполнено», пропуски целей и пустые места — каждую можно будет вернуть.")}</p>
             )}
 
             <div className="panel-title">
-                <span>Квесты этого рейда</span>
-                <small>{byTask.length} · целей в маршруте {steps.length}</small>
+                <span>{ui("Квесты этого рейда")}</span>
+                <small>{byTask.length} {ui("· целей в маршруте")} {steps.length}</small>
             </div>
             {byTask.length ? byTask.map((g) => {
                 const own = players.filter((pl) => pl.tasks[g.task.id] === "active");
@@ -233,12 +234,12 @@ export default function InRaidTab({ session, bundle, players, mapKey, mapName, t
                 const cur = g.task.id === curTaskId;
                 return (
                     <article key={g.task.id} className={`raid${closed ? " closed" : ""}${cur ? " cur" : ""}`} style={{ "--rc": session.raid.color } as React.CSSProperties}>
-                        <header onClick={() => onFocus(steps[g.first].point)} title="Показать на карте">
+                        <header onClick={() => onFocus(steps[g.first].point)} title={ui("Показать на карте")}>
                             <span className="raid-no raid-no-label">{labelOf(g.stopIds[0]) ?? g.first + 1}</span>
                             <div className="raid-title">
-                                <div className="name">{closed ? "✓ " : ""}{g.task.name}{cur && <span className="tag-cur">сейчас</span>}</div>
+                                <div className="name">{closed ? "✓ " : ""}{g.task.name}{cur && <span className="tag-cur">{ui("сейчас")}</span>}</div>
                                 <div className="meta">
-                                    ~{fmtMin(steps[g.first].eta)} · целей: {g.stopIds.length} · {bundle.traders[g.task.trader]?.name ?? g.task.trader}{own.length ? "" : " · никто не брал"}
+                                    ~{fmtMin(steps[g.first].eta)} {ui("· целей:")} {g.stopIds.length} · {bundle.traders[g.task.trader]?.name ?? g.task.trader}{own.length ? "" : ui(" · никто не брал")}
                                 </div>
                             </div>
                             <div className="raid-who">{dots(own)}</div>
@@ -246,18 +247,18 @@ export default function InRaidTab({ session, bundle, players, mapKey, mapName, t
                         <div className="raid-body">
                             {cur && target && (
                                 <div className="sub-actions">
-                                    <button className="primary" onClick={() => onDoneStop(target.stop.id)} title="Отметить подзадачу выполненной у всех владельцев">✓ Готово</button>
-                                    {canMarkEmpty(session, target) && <button onClick={() => onEmptyStop(target.stop.id)} title="Предмета здесь нет — убрать это место и перестроить маршрут">✗ Здесь нет</button>}
-                                    <button onClick={() => onSkipStop(target.stop.id)} title="Пройти мимо и закрыть квест позже">Пропустить</button>
+                                    <button className="primary" onClick={() => onDoneStop(target.stop.id)} title={ui("Отметить подзадачу выполненной у всех владельцев")}>{ui("✓ Готово")}</button>
+                                    {canMarkEmpty(session, target) && <button onClick={() => onEmptyStop(target.stop.id)} title={ui("Предмета здесь нет — убрать это место и перестроить маршрут")}>{ui("✗ Здесь нет")}</button>}
+                                    <button onClick={() => onSkipStop(target.stop.id)} title={ui("Пройти мимо и закрыть квест позже")}>{ui("Пропустить")}</button>
                                 </div>
                             )}
                             <ol className="subtasks">{g.task.objectives.map((o) => subRow(g.task, o, o.id === target?.stop.objective.id))}</ol>
                         </div>
                     </article>
                 );
-            }) : <p className="empty">В этом рейде нет квестов — маршрут пуст.</p>}
+            }) : <p className="empty">{ui("В этом рейде нет квестов — маршрут пуст.")}</p>}
 
-            <p className="hint">Галочка ставит отметку сразу у всех владельцев подзадачи. Номер «1.3» — точка маршрута, как на карте; у места с несколькими вариантами список мест раскрывается. Маршрут после пропуска или пустого места перестраивается, «вернуть» в журнале откатывает всё как было.</p>
+            <p className="hint">{ui("Галочка ставит отметку сразу у всех владельцев подзадачи. Номер «1.3» — точка маршрута, как на карте; у места с несколькими вариантами список мест раскрывается. Маршрут после пропуска или пустого места перестраивается, «вернуть» в журнале откатывает всё как было.")}</p>
         </div>
     );
 }

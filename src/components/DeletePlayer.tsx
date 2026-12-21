@@ -1,3 +1,4 @@
+import { ui } from "../lib/i18n";
 import { useEffect, useState } from "react";
 
 /** Удаление игрока в два нажатия: «✕» → «Удалить?» (3 секунды на подтверждение). */
@@ -11,10 +12,10 @@ export default function DeletePlayer({ name, onDelete }: { name: string; onDelet
     return (
         <button
             className={"del-player" + (armed ? " armed" : "")}
-            title={armed ? `Нажми ещё раз — «${name}» и его прогресс будут удалены` : "Удалить игрока"}
+            title={armed ? ui`Нажми ещё раз — «${name}» и его прогресс будут удалены` : ui("Удалить игрока")}
             onClick={() => (armed ? onDelete() : setArmed(true))}
         >
-            {armed ? "Удалить?" : "✕"}
+            {armed ? ui("Удалить?") : "✕"}
         </button>
     );
 }

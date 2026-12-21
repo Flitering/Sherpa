@@ -1,3 +1,4 @@
+import { ui } from "./i18n.ts";
 // Разбиение целей карты на рейды: районы + реалистичная оценка времени.
 //
 // 1. Строим один общий обход всех точек (ближайший сосед + 2-opt) — соседние в обходе
@@ -221,7 +222,7 @@ export function planRaids(map: GameMap, stops: Stop[], settings: RaidSettings, e
         return {
             index,
             color: RAID_COLORS[index % RAID_COLORS.length],
-            name: districtName(map, steps.map((s) => s.point)) || `Рейд ${index + 1}`,
+            name: districtName(map, steps.map((s) => s.point)) || ui`Рейд ${index + 1}`,
             steps,
             spawn,
             extract,
@@ -260,7 +261,7 @@ export function markBest(raids: Raid[]) {
     if (best && raids.length > 1) best.best = true;
 }
 
-export const fmtMin = (sec: number) => `${Math.max(1, Math.round(sec / 60))} мин`;
+export const fmtMin = (sec: number) => ui`${Math.max(1, Math.round(sec / 60))} мин`;
 
 /**
  * План от настоящей точки спавна (известна по первому скриншоту в рейде) или от текущей
@@ -360,7 +361,7 @@ export function planWithSpawn(
     const here: Raid = {
         index: 0,
         color: RAID_COLORS[0],
-        name: `${startHere ? "От твоей позиции" : "От спавна"} · ${districtName(map, steps.map((s) => s.point)) || "рядом"}`,
+        name: `${startHere ? ui("От твоей позиции") : ui("От спавна")} · ${districtName(map, steps.map((s) => s.point)) || ui("рядом")}`,
         steps,
         spawn,
         spawnKnown: true,

@@ -1,3 +1,4 @@
+import { ui } from "./i18n.ts";
 import type { GameMode, Player, Task } from "../types";
 
 export function sharePlayer(mode: GameMode, p: Player) {
@@ -7,27 +8,27 @@ export function sharePlayer(mode: GameMode, p: Player) {
 }
 
 function entries(value: unknown) {
-    if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Неверный формат прогресса");
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw Error(ui("Неверный формат прогресса"));
     return Object.entries(value);
 }
 
 export function readFriend(text: string, mode: GameMode, catalog: Task[], me: string) {
     const data = JSON.parse(text.replace(/^\uFEFF/,""));
-    if (data?.format !== "sherpa-player-v1") throw Error("Нужен файл одного игрока из раздела «Обмен квестами»");
-    if (data.mode !== mode) throw Error("Файл из другого режима. Проверьте PvP и PvE.");
+    if (data?.format !== "sherpa-player-v1") throw Error(ui("Нужен файл одного игрока из раздела «Обмен квестами»"));
+    if (data.mode !== mode) throw Error(ui("Файл из другого режима. Проверьте PvP и PvE."));
     const p = data.player;
     if (!p || typeof p.id !== "string" || !/^[a-zA-Z0-9_-]{1,32}$/.test(p.id) ||
         typeof p.name !== "string" || !p.name.trim() || p.name.length > 40 ||
         !Number.isInteger(p.level) || p.level < 1 || p.level > 79 ||
-        typeof data.saved !== "string" || !Number.isFinite(Date.parse(data.saved))) throw Error("Повреждены данные игрока");
+        typeof data.saved !== "string" || !Number.isFinite(Date.parse(data.saved))) throw Error(ui("Повреждены данные игрока"));
     const id = "friend-"+p.id;
-    if (p.id === me || id === me) throw Error("Это ваш профиль. Выберите файл друга.");
+    if (p.id === me || id === me) throw Error(ui("Это ваш профиль. Выберите файл друга."));
     const tasks = new Map(catalog.map(t=>[t.id,t]));
     const ids = new Set(catalog.flatMap(t=>t.objectives.map(o=>o.id)));
     const valid = entries(p.tasks).every(([k,v])=>tasks.has(k) && (v==="done" || v==="active")) &&
         entries(p.objectivesDone).every(([k,v])=>ids.has(k) && v===true) &&
         entries(p.storyFocus).every(([k,v])=>tasks.get(k)?.objectives.some(o=>o.id===v));
-    if (!valid) throw Error("Квесты или цели не совпадают с вашим справочником. Сверьте версии Sherpa.");
+    if (!valid) throw Error(ui("Квесты или цели не совпадают с вашим справочником. Сверьте версии Sherpa."));
     return {id, name:p.name.trim() as string, level:Number(p.level), tasks:p.tasks as Player["tasks"],
         objectivesDone:p.objectivesDone as Player["objectivesDone"], storyFocus:p.storyFocus as Player["storyFocus"],
         sharedAt:Date.parse(data.saved)};

@@ -1,3 +1,4 @@
+import { ui, pointName } from "../lib/i18n";
 import { exitNote, ordinary } from "../lib/exits";
 import { useSticky } from "../lib/sticky";
 import type { Bundle, GameMap, Player, Task } from "../types";
@@ -65,75 +66,75 @@ export default function RaidsTab(p: Props) {
     return (
         <div className="tab">
             <div className="panel-title">
-                <span>План · {p.map.name}</span>
+                <span>{ui("План ·")} {p.map.name}</span>
                 <small>
-                    {p.plan.raids.length} рейд(а) · {total} точек · рейд {fmtMin(p.plan.raidSec)}
+                    {p.plan.raids.length} {ui("рейд(а) ·")} {total} {ui("точек · рейд")} {fmtMin(p.plan.raidSec)}
                 </small>
             </div>
 
             <div className="row">
                 <div className="seg">
-                    <button className={p.routeMode === "real" ? "on" : ""} onClick={() => p.setRouteMode("real")} title="Маршрут по улицам и проходам, в обход препятствий">
-                        Пути по карте
+                    <button className={p.routeMode === "real" ? "on" : ""} onClick={() => p.setRouteMode("real")} title={ui("Маршрут по улицам и проходам, в обход препятствий")}>
+                        {ui("Пути по карте")}
                     </button>
-                    <button className={p.routeMode === "straight" ? "on" : ""} onClick={() => p.setRouteMode("straight")} title="Прямые линии между точками, сквозь стены">
-                        По прямой
+                    <button className={p.routeMode === "straight" ? "on" : ""} onClick={() => p.setRouteMode("straight")} title={ui("Прямые линии между точками, сквозь стены")}>
+                        {ui("По прямой")}
                     </button>
                 </div>
             </div>
             <div className={"routes-state " + p.routesState}>{p.routesState === "real" && !p.map.display.svgPath
                 ? p.plan.raids.some(r => r.approximate?.some(Boolean))
-                    ? "Часть проходов не найдена. Для этих участков показано только примерное время."
-                    : "Путь по схеме этажа. У лестницы указан следующий этаж."
-                : ROUTES_TEXT[p.routesState]}</div>
+                    ? ui("Часть проходов не найдена. Для этих участков показано только примерное время.")
+                    : ui("Путь по схеме этажа. У лестницы указан следующий этаж.")
+                : ui(ROUTES_TEXT[p.routesState])}</div>
 
             <div className="exits squad-box">
                 <button className="exits-head" onClick={()=>setExitsOpen(!exitsOpen)} aria-expanded={exitsOpen}>
-                    <span>{exitsOpen?"▾":"▸"} Выходы · {avail?.size ?? 0} из {exits.length}</span>
-                    <small>{p.manual?"вручную":p.exitsFromShot?"скриншот":p.activeRaid?"в рейде":"до рейда"}</small>
+                    <span>{exitsOpen?"▾":"▸"} {ui("Выходы ·")} {avail?.size ?? 0} {ui("из")} {exits.length}</span>
+                    <small>{p.manual?ui("вручную"):p.exitsFromShot?ui("скриншот"):p.activeRaid?ui("в рейде"):ui("до рейда")}</small>
                 </button>
-                {!avail?.size && <p className="story-warning">Выход не выбран. {exits.length?"Проверьте условия и отметьте доступный выход.":"Для этой карты нет обычных выходов ЧВК."}</p>}
-                <p className="hint">{p.activeRaid?"Дважды нажмите O и сделайте скриншот. Вручную отмечайте только проверенные выходы.":"Автоматически учитываются обычные выходы. После спавна список нужно подтвердить заново."}</p>
+                {!avail?.size && <p className="story-warning">{ui("Выход не выбран.")} {exits.length?ui("Проверьте условия и отметьте доступный выход."):ui("Для этой карты нет обычных выходов ЧВК.")}</p>}
+                <p className="hint">{p.activeRaid?ui("Дважды нажмите O и сделайте скриншот. Вручную отмечайте только проверенные выходы."):ui("Автоматически учитываются обычные выходы. После спавна список нужно подтвердить заново.")}</p>
                 {exitsOpen && <>
-                    <p className="hint">Галочка разрешает вести к выходу. «К выходу» запускает отдельный маршрут без квестов.</p>
-                    {p.manual && <button onClick={()=>p.setAvailableExtracts(undefined)}>Вернуть автовыбор</button>}
+                    <p className="hint">{ui("Галочка разрешает вести к выходу. «К выходу» запускает отдельный маршрут без квестов.")}</p>
+                    {p.manual && <button onClick={()=>p.setAvailableExtracts(undefined)}>{ui("Вернуть автовыбор")}</button>}
                     {exits.map(e=><div className="exit-item" key={e.name}><label className="exit-option">
                         <input type="checkbox" checked={isOn(e.name)} onChange={()=>toggleExit(e.name)}/>
-                        <span>{e.name}<small className={ordinary(p.map,e)?"muted":"exit-condition"}>{exitNote(p.map,e,p.bundle.items)}</small></span>
+                        <span>{pointName(e)}<small className={ordinary(p.map,e)?"muted":"exit-condition"}>{exitNote(p.map,e,p.bundle.items)}</small></span>
                     </label>
-                    {!p.sessionRaid && isOn(e.name) && <button onClick={()=>p.onEscape(e)} title="Только эвакуация без квестов">К выходу</button>}
+                    {!p.sessionRaid && isOn(e.name) && <button onClick={()=>p.onEscape(e)} title={ui("Только эвакуация без квестов")}>{ui("К выходу")}</button>}
                     </div>)}
                 </>}
             </div>
             <div className="row">
-                <button className={p.selected === null ? "on" : ""} onClick={() => p.setSelected(null)}>Все рейды</button>
-                <button onClick={() => setTune(!tune)}>{tune ? "Скрыть настройки" : "⚙ Темп"}</button>
+                <button className={p.selected === null ? "on" : ""} onClick={() => p.setSelected(null)}>{ui("Все рейды")}</button>
+                <button onClick={() => setTune(!tune)}>{tune ? ui("Скрыть настройки") : ui("⚙ Темп")}</button>
                 <label className="check">
-                    <input type="checkbox" checked={p.includeShoot} onChange={(e) => p.setIncludeShoot(e.target.checked)} /> зоны убийств
+                    <input type="checkbox" checked={p.includeShoot} onChange={(e) => p.setIncludeShoot(e.target.checked)} /> {ui("зоны убийств")}
                 </label>
             </div>
 
             {tune && (
                 <div className="tune">
                     <label>
-                        Скорость <b>{s.speed.toFixed(1)} м/с</b>
+                        {ui("Скорость")} <b>{s.speed.toFixed(1)} {ui("м/с")}</b>
                         <input type="range" min={1.2} max={4} step={0.1} value={s.speed} onChange={(e) => set({ speed: +e.target.value })} />
-                        <small>осторожно ≈1.8 · бодро ≈2.5 · спринт ≈4</small>
+                        <small>{ui("осторожно ≈1.8 · бодро ≈2.5 · спринт ≈4")}</small>
                     </label>
-                    <label title="Используется, только если пути по карте недоступны">
-                        Обходы зданий (без сетки) <b>×{s.detour.toFixed(2)}</b>
+                    <label title={ui("Используется, только если пути по карте недоступны")}>
+                        {ui("Обходы зданий (без сетки)")} <b>×{s.detour.toFixed(2)}</b>
                         <input type="range" min={1} max={2} step={0.05} value={s.detour} onChange={(e) => set({ detour: +e.target.value })} />
                     </label>
                     <label>
-                        Планировать <b>{Math.round(s.budgetShare * 100)}%</b> времени рейда
+                        {ui("Планировать")} <b>{Math.round(s.budgetShare * 100)}%</b> {ui("времени рейда")}
                         <input type="range" min={0.3} max={0.95} step={0.05} value={s.budgetShare} onChange={(e) => set({ budgetShare: +e.target.value })} />
-                        <small>остальное — бой, лут, ожидание</small>
+                        <small>{ui("остальное — бой, лут, ожидание")}</small>
                     </label>
-                    <button onClick={() => p.setSettings(DEFAULT_RAID_SETTINGS)}>По умолчанию</button>
+                    <button onClick={() => p.setSettings(DEFAULT_RAID_SETTINGS)}>{ui("По умолчанию")}</button>
                 </div>
             )}
 
-            {p.plan.raids.length === 0 && <p className="empty">На этой карте нет целей у активных квестов. Отметь квесты на вкладке «Квесты».</p>}
+            {p.plan.raids.length === 0 && <p className="empty">{ui("На этой карте нет целей у активных квестов. Отметь квесты на вкладке «Квесты».")}</p>}
 
             {p.plan.raids.map((r) => {
                 const open = p.selected === r.index;
@@ -147,13 +148,13 @@ export default function RaidsTab(p: Props) {
                             <div className="raid-title">
                                 <div className="name">
                                     {r.name}
-                                    {r.best && <span className="badge best" title="Больше всего целей в минуту при выбранных выходах">★ выгоднее всего</span>}
+                                    {r.best && <span className="badge best" title={ui("Больше всего целей в минуту при выбранных выходах")}>{ui("★ выгоднее всего")}</span>}
                                 </div>
                                 <div className="meta">
-                                    {r.steps.length} точек{r.shared ? ` · общих ${r.shared}` : ""} ·{" "}
+                                    {r.steps.length} {ui("точек")}{r.shared ? ui` · общих ${r.shared}` : ""} ·{" "}
                                     <span className={over ? "warn" : ""}>~{fmtMin(r.totalSec)}</span>
-                                    {r.lengthM !== undefined && ` · ${(r.lengthM / 1000).toFixed(1)} км`}
-                                    {r.extract ? ` · выход: ${r.extract.name}` : " · без выхода"}
+                                    {r.lengthM !== undefined && ui` · ${(r.lengthM / 1000).toFixed(1)} км`}
+                                    {r.extract ? ui` · выход: ${pointName(r.extract)}` : ui(" · без выхода")}
                                 </div>
                             </div>
                             <div className="raid-who">
@@ -163,8 +164,8 @@ export default function RaidsTab(p: Props) {
                             </div>
                         </header>
                         <div className="raid-bar">
-                            <div style={{ width: `${Math.min(100, (r.travelSec / p.plan.raidSec) * 100)}%` }} className="bar-travel" title="дорога" />
-                            <div style={{ width: `${Math.min(100, (r.taskSec / p.plan.raidSec) * 100)}%` }} className="bar-task" title="задания" />
+                            <div style={{ width: `${Math.min(100, (r.travelSec / p.plan.raidSec) * 100)}%` }} className="bar-travel" title={ui("дорога")} />
+                            <div style={{ width: `${Math.min(100, (r.taskSec / p.plan.raidSec) * 100)}%` }} className="bar-task" title={ui("задания")} />
                         </div>
                         {open && (
                             <div className="raid-body">
@@ -179,21 +180,21 @@ export default function RaidsTab(p: Props) {
                                                     {st.stop.task.name} <small className="muted">· {fmtMin(st.eta)}</small>
                                                 </div>
                                                 <div className="desc">
-                                                    <b>{OBJECTIVE_LABEL[st.stop.objective.type] ?? ""}</b> {st.stop.objective.text}
+                                                    <b>{ui(OBJECTIVE_LABEL[st.stop.objective.type] ?? "")}</b> {st.stop.objective.text}
                                                 </div>
                                                 <div className="who-line">
                                                     {st.stop.players.map((pl) => (
                                                         <span key={pl.id} style={{ color: pl.color }}>● {pl.name} </span>
                                                     ))}
-                                                    {st.stop.points.length > 1 && <span className="muted">· мест: {st.stop.points.length}</span>}
+                                                    {st.stop.points.length > 1 && <span className="muted">{ui("· мест:")} {st.stop.points.length}</span>}
                                                 </div>
                                                 {p.detail?.stopId === st.stop.id && (
                                                     <div className="detail-steps">
                                                         {p.detail.loading
-                                                            ? "строю путь через двери и лестницы…"
+                                                            ? ui("строю путь через двери и лестницы…")
                                                             : p.detail.route
                                                               ? describeRoute(p.detail.route).map((t, k) => <span key={k}>{t}</span>)
-                                                              : "подробный путь не найден — показан общий"}
+                                                              : ui("подробный путь не найден — показан общий")}
                                                     </div>
                                                 )}
                                             </div>
@@ -202,12 +203,12 @@ export default function RaidsTab(p: Props) {
                                 </ol>
                                 {keys.length > 0 && (
                                     <div className="raid-keys">
-                                        <span className="muted">Ключи:</span>
+                                        <span className="muted">{ui("Ключи:")}</span>
                                         {keys.map((k) => <ItemIcon key={k} bundle={p.bundle} id={k} size={30} />)}
                                     </div>
                                 )}
                                 <label className="field">
-                                    Выход
+                                    {ui("Выход")}
                                     <select
                                         value={p.extractOverride[r.index] ?? ""}
                                         onChange={(e) => {
@@ -217,17 +218,17 @@ export default function RaidsTab(p: Props) {
                                             p.setExtractOverride(o);
                                         }}
                                     >
-                                        <option value="">Авто{r.extract && !p.extractOverride[r.index] ? ` (${r.extract.name})` : ""}</option>
+                                        <option value="">{ui("Авто")}{r.extract && !p.extractOverride[r.index] ? ` (${pointName(r.extract)})` : ""}</option>
                                         {exits.filter(e=>isOn(e.name)).map((e) => (
-                                            <option key={e.name} value={e.name}>{e.name}{e.faction === "shared" ? " (общий)" : ""}</option>
+                                            <option key={e.name} value={e.name}>{pointName(e)}{e.faction === "shared" ? ui(" (общий)") : ""}</option>
                                         ))}
                                         {p.map.transits.map((t) => (
-                                            <option key={t.name} value={t.name}>Переход · {t.name}</option>
+                                            <option key={t.name} value={t.name}>{ui("Переход ·")} {pointName(t)}</option>
                                         ))}
                                     </select>
                                 </label>
                                 <button className="primary wide" onClick={() => p.onStart(r.index)}>
-                                    {p.sessionRaid === r.name ? "▶ Навигатор запущен" : "▶ В рейд — запустить навигатор"}
+                                    {p.sessionRaid === r.name ? ui("▶ Навигатор запущен") : ui("▶ В рейд — запустить навигатор")}
                                 </button>
                             </div>
                         )}
@@ -237,7 +238,7 @@ export default function RaidsTab(p: Props) {
 
             {p.sideTasks.length > 0 && (
                 <section className="side-tasks">
-                    <div className="panel-title"><span>Попутно в любом рейде</span></div>
+                    <div className="panel-title"><span>{ui("Попутно в любом рейде")}</span></div>
                     {p.sideTasks.map((t, i) => (
                         <div key={i} className="side-task">
                             <b>{t.task.name}</b> — {t.text}{" "}
@@ -248,7 +249,7 @@ export default function RaidsTab(p: Props) {
             )}
 
             <p className="hint">
-                Время — оценка: путь по прямой × коэффициент обходов, плюс время на каждую цель и дорогу до выхода. Рейды упорядочены: сначала с общими целями.
+                {ui("Время — оценка: путь по прямой × коэффициент обходов, плюс время на каждую цель и дорогу до выхода. Рейды упорядочены: сначала с общими целями.")}
             </p>
         </div>
     );

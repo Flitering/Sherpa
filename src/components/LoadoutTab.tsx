@@ -1,3 +1,4 @@
+import { ui } from "../lib/i18n";
 import type { Bundle } from "../types";
 import type { Loadout, NeedEntry } from "../lib/quests";
 import ItemIcon, { itemName } from "./ItemIcon";
@@ -5,10 +6,10 @@ import ItemIcon, { itemName } from "./ItemIcon";
 export default function LoadoutTab({ bundle, loadout, mapName }: { bundle: Bundle; loadout: Loadout; mapName: string }) {
     return (
         <div className="tab">
-            <Section title={`🔑 Ключи · ${mapName}`} bundle={bundle} list={loadout.keys} empty="Ключи не нужны." />
-            <Section title={`🎒 Взять с собой · ${mapName}`} bundle={bundle} list={loadout.bring} empty="Маркеры и предметы для закладки не нужны." />
-            <Section title={`🔍 Найти на карте · ${mapName}`} bundle={bundle} list={loadout.findOnMap} empty="Квестовых предметов на этой карте нет." />
-            <Section title="📦 Сдать торговцам · все активные квесты" bundle={bundle} list={loadout.handIn} empty="Сдавать ничего не нужно." />
+            <Section title={ui`🔑 Ключи · ${mapName}`} bundle={bundle} list={loadout.keys} empty={ui("Ключи не нужны.")} />
+            <Section title={ui`🎒 Взять с собой · ${mapName}`} bundle={bundle} list={loadout.bring} empty={ui("Маркеры и предметы для закладки не нужны.")} />
+            <Section title={ui`🔍 Найти на карте · ${mapName}`} bundle={bundle} list={loadout.findOnMap} empty={ui("Квестовых предметов на этой карте нет.")} />
+            <Section title={ui("📦 Сдать торговцам · все активные квесты")} bundle={bundle} list={loadout.handIn} empty={ui("Сдавать ничего не нужно.")} />
         </div>
     );
 }
@@ -27,8 +28,8 @@ function Section({ title, bundle, list, empty }: { title: string; bundle: Bundle
                             {n.count > 1 && <b> ×{n.count}</b>}
                             {n.fir && <span className="badge fir">FIR</span>}
                         </div>
-                        {n.given && <div className="muted">выдают при взятии квеста</div>}
-                        {n.alternatives && <div className="muted">или любой из {n.alternatives.length - 1} других</div>}
+                        {n.given && <div className="muted">{ui("выдают при взятии квеста")}</div>}
+                        {n.alternatives && <div className="muted">{ui("или любой из")} {n.alternatives.length - 1} {ui("других")}</div>}
                         <div className="reasons">
                             {n.reasons.map((r, i) => (
                                 <span key={i}>

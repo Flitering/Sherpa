@@ -1,3 +1,4 @@
+import { ui } from "../lib/i18n";
 import { memo, useId, useMemo } from "react";
 import { useSticky } from "../lib/sticky";
 import type { Bundle, Objective, Player, Task, TaskStatus, Vec3 } from "../types";
@@ -55,15 +56,15 @@ export default memo(QuestsTab);
 
 /** Условие открытия квеста вместо «ур. 0»: уровень, торговец, сюжет. */
 export function unlockText(task: Task, bundle: Bundle): string {
-    if (task.noData) return "условия пока неизвестны";
+    if (task.noData) return ui("условия пока неизвестны");
     const parts: string[] = [];
-    if (task.minPlayerLevel > 0) parts.push(`ур. ${task.minPlayerLevel}`);
+    if (task.minPlayerLevel > 0) parts.push(ui`ур. ${task.minPlayerLevel}`);
     for (const r of task.traderReq ?? []) {
-        const name = bundle.traders[r.trader]?.name ?? "торговец";
-        parts.push(r.type === "level" ? `${name} L${r.value}` : `${name}: репутация ${r.value}`);
+        const name = bundle.traders[r.trader]?.name ?? ui("торговец");
+        parts.push(r.type === "level" ? `${name} L${r.value}` : ui`${name}: репутация ${r.value}`);
     }
-    if (task.story) parts.push("по сюжету");
-    if (!parts.length) parts.push(task.requires.length ? "после предыдущих" : "сразу");
+    if (task.story) parts.push(ui("по сюжету"));
+    if (!parts.length) parts.push(task.requires.length ? ui("после предыдущих") : ui("сразу"));
     return parts.join(" · ");
 }
 
@@ -88,7 +89,7 @@ function QuestsTab(props: Props) {
             .filter((t) => isStoryTask(t) ? storyView || showStory : !storyView && showTrader)
             .filter((t) => storyView || scope === "all" || taskOnMap(t, mapKey))
             .filter((t) => filter === "all" || players.some((p) => p.tasks[t.id] === "active" || isAvailable(t, p)))
-            .filter((t) => !query || t.name.toLowerCase().includes(query) || bundle.traders[t.trader]?.name.toLowerCase().includes(query));
+            .filter((t) => !query || t.name.toLowerCase().includes(query) || t.scanNames?.some(alias => alias.toLowerCase().includes(query)) || bundle.traders[t.trader]?.name.toLowerCase().includes(query));
         // Сюжетные главы идут в порядке справочника.
         return storyView ? matches : matches.sort((a, b) => a.minPlayerLevel - b.minPlayerLevel || a.name.localeCompare(b.name));
     }, [bundle, players, scope, filter, q, mapKey, storyView, showStory, showTrader]);
@@ -105,55 +106,55 @@ function QuestsTab(props: Props) {
         <div className="tab quest-tab">
             {!storyView && (
                 <div className="quest-controls" role="group" aria-labelledby={`${labelId}-maps`}>
-                    <span id={`${labelId}-maps`} className="quest-control-label">Карты</span>
+                    <span id={`${labelId}-maps`} className="quest-control-label">{ui("Карты")}</span>
                     <div className="seg">
                         <button className={scope === "map" ? "on" : ""} aria-pressed={scope === "map"} onClick={() => setScope("map")}>{props.mapName}</button>
-                        <button className={scope === "all" ? "on" : ""} aria-pressed={scope === "all"} onClick={() => setScope("all")}>Все карты</button>
+                        <button className={scope === "all" ? "on" : ""} aria-pressed={scope === "all"} onClick={() => setScope("all")}>{ui("Все карты")}</button>
                     </div>
                 </div>
             )}
             <div className="quest-filter-row">
                 <div className="quest-controls" role="group" aria-labelledby={`${labelId}-availability`}>
-                    <span id={`${labelId}-availability`} className="quest-control-label">Доступность квестов</span>
+                    <span id={`${labelId}-availability`} className="quest-control-label">{ui("Доступность квестов")}</span>
                     <div className="seg">
-                        <button className={filter === "all" ? "on" : ""} aria-pressed={filter === "all"} onClick={() => setFilter("all")}>Все</button>
-                        <button className={filter === "available" ? "on" : ""} aria-pressed={filter === "available"} onClick={() => setFilter("available")}>Доступные</button>
+                        <button className={filter === "all" ? "on" : ""} aria-pressed={filter === "all"} onClick={() => setFilter("all")}>{ui("Все")}</button>
+                        <button className={filter === "available" ? "on" : ""} aria-pressed={filter === "available"} onClick={() => setFilter("available")}>{ui("Доступные")}</button>
                     </div>
                 </div>
                 {!storyView && (
                     <div className="quest-controls" role="group" aria-labelledby={`${labelId}-types`}>
-                        <span id={`${labelId}-types`} className="quest-control-label">Типы квестов</span>
+                        <span id={`${labelId}-types`} className="quest-control-label">{ui("Типы квестов")}</span>
                         <div className="seg">
-                            <button className={showStory ? "on" : ""} aria-pressed={showStory} onClick={() => setShowStory((shown) => !shown)}>Сюжетные</button>
-                            <button className={showTrader ? "on" : ""} aria-pressed={showTrader} onClick={() => setShowTrader((shown) => !shown)}>Квесты торговцев</button>
+                            <button className={showStory ? "on" : ""} aria-pressed={showStory} onClick={() => setShowStory((shown) => !shown)}>{ui("Сюжетные")}</button>
+                            <button className={showTrader ? "on" : ""} aria-pressed={showTrader} onClick={() => setShowTrader((shown) => !shown)}>{ui("Квесты торговцев")}</button>
                         </div>
                     </div>
                 )}
             </div>
-            <div className="quest-controls" role="group" aria-labelledby={`${labelId}-plan`} title="Только выбранные квесты показываются на карте, в рейдах и путях">
+            <div className="quest-controls" role="group" aria-labelledby={`${labelId}-plan`} title={ui("Только выбранные квесты показываются на карте, в рейдах и путях")}>
                 <div className="quest-control-label quest-plan-heading">
-                    <span id={`${labelId}-plan`}>В плане</span>
-                    <span className="quest-plan-count">{pickedCount} из {pickTotal}{storyView ? " сюжетных" : ""}</span>
+                    <span id={`${labelId}-plan`}>{ui("В плане")}</span>
+                    <span className="quest-plan-count">{pickedCount} {ui("из")} {pickTotal}{storyView ? ui(" сюжетных") : ""}</span>
                 </div>
                 <div className="seg">
                     {PRESETS.map(([base, label]) => (
                         <button key={base} className={pickPure && pickBase === base ? "on" : ""} onClick={() => props.setPick({ base, on: [], off: [] })}>
-                            {label}
+                            {ui(label)}
                         </button>
                     ))}
                 </div>
             </div>
             {props.scan}
-            <input className="search" placeholder="Поиск по названию или торговцу" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className="search" placeholder={ui("Поиск по названию или торговцу")} value={q} onChange={(e) => setQ(e.target.value)} />
             <div className="legend">
                 {players.map((p, i) => (
                     <span key={p.id} style={{ color: p.color }}>
                         <b>{i + 1}</b> — {p.name}
                     </span>
                 ))}
-                <span className="muted">· кнопка игрока: не взят → ▶ активен → ✓ выполнен</span>
+                <span className="muted">{ui("· кнопка игрока: не взят → ▶ активен → ✓ выполнен")}</span>
             </div>
-            {list.length === 0 && <p className="empty">Ничего не найдено.</p>}
+            {list.length === 0 && <p className="empty">{ui("Ничего не найдено.")}</p>}
             {storyView && <EndingGuide key={players[0]?.id} player={players[0]?.id ?? "me"} />}
             {list.slice(0, limit).map((t) => (
                 <TaskCard
@@ -168,7 +169,7 @@ function QuestsTab(props: Props) {
             ))}
             {list.length > limit && (
                 <button className="wide" onClick={() => setLimit(limit + PAGE)}>
-                    Показать ещё ({list.length - limit})
+                    {ui("Показать ещё (")}{list.length - limit})
                 </button>
             )}
         </div>
@@ -216,13 +217,13 @@ function TaskCard({
     const focusObjective = (o: Objective) => {
         const points = objectivePoints(o, mapKey);
         if (!points.length) return null;
-        return <button className="link" onClick={() => onFocus(points[0].position)}>на карте{points.length > 1 ? ` (${points.length})` : ""}</button>;
+        return <button className="link" onClick={() => onFocus(points[0].position)}>{ui("на карте")}{points.length > 1 ? ` (${points.length})` : ""}</button>;
     };
     const routeChip = (o: Objective) => {
         const label = stopLabels.get(o.id);
         if (!label) return null;
         return (
-            <button className="stop-chip" style={{ "--rc": label.color } as React.CSSProperties} title="Показать точку маршрута на карте" onClick={() => onPickStop(o.id)}>
+            <button className="stop-chip" style={{ "--rc": label.color } as React.CSSProperties} title={ui("Показать точку маршрута на карте")} onClick={() => onPickStop(o.id)}>
                 {label.label}
             </button>
         );
@@ -234,7 +235,7 @@ function TaskCard({
                     type="checkbox"
                     className="pick"
                     checked={picked}
-                    title={picked ? "В плане: квест на карте, в рейдах и путях — нажми, чтобы убрать" : "Не в плане — нажми, чтобы показывать на карте, в рейдах и путях"}
+                    title={picked ? ui("В плане: квест на карте, в рейдах и путях — нажми, чтобы убрать") : ui("Не в плане — нажми, чтобы показывать на карте, в рейдах и путях")}
                     onClick={(e) => e.stopPropagation()}
                     onChange={onTogglePick}
                 />
@@ -242,14 +243,14 @@ function TaskCard({
                 <div className="card-title">
                     <div className="name">{task.name}</div>
                     <div className="meta">
-                        {trader?.name ?? (task.chapter ? "Сюжет" : "")} · {unlockText(task, bundle)}
+                        {trader?.name ?? (task.chapter ? ui("Сюжет") : "")} · {unlockText(task, bundle)}
                         {mapName && ` · ${mapName}`}
-                        {task.chapter && <span className="badge story">Сюжет</span>}
-                        {task.kappa && <span className="badge">Каппа</span>}
-                        {task.lightkeeper && <span className="badge lk">Смотритель</span>}
+                        {task.chapter && <span className="badge story">{ui("Сюжет")}</span>}
+                        {task.kappa && <span className="badge">{ui("Каппа")}</span>}
+                        {task.lightkeeper && <span className="badge lk">{ui("Смотритель")}</span>}
                     </div>
                     {labels.length > 0 && (
-                        <div className="stop-chips" title="Точки маршрута на карте">
+                        <div className="stop-chips" title={ui("Точки маршрута на карте")}>
                             {labels.map((l) => (
                                 <span key={l.label} className="stop-chip" style={{ "--rc": l.color } as React.CSSProperties}>
                                     {l.label}
@@ -267,7 +268,7 @@ function TaskCard({
                                 key={p.id}
                                 className={`pdot ${s}${avail ? " avail" : ""}`}
                                 style={{ "--c": p.color } as React.CSSProperties}
-                                title={`${p.name}: ${STATUS_TITLE[s]}${avail ? " (можно взять)" : ""} — нажми, чтобы сменить`}
+                                title={ui`${p.name}: ${ui(STATUS_TITLE[s])}${avail ? ui(" (можно взять)") : ""} — нажми, чтобы сменить`}
                                 onClick={() => setTaskStatus(p.id, task.id, NEXT[s])}
                             >
                                 {s === "done" ? "✓" : s === "active" ? "▶" : i + 1}
@@ -279,31 +280,31 @@ function TaskCard({
             {open && (
                 <div className="card-body">
                     {task.image && <img className="task-image" src={task.image} alt="" loading="lazy" referrerPolicy="no-referrer" />}
-                    {prereq.length > 0 && <div className="hint">Открывается после: {prereq.join(", ")}</div>}
+                    {prereq.length > 0 && <div className="hint">{ui("Открывается после:")} {prereq.join(", ")}</div>}
                     {task.noData && (
                         <div className="hint">
-                            Во встроенном справочнике пока нет описания целей этого квеста.
+                            {ui("Во встроенном справочнике пока нет описания целей этого квеста.")}
                         </div>
                     )}
                     {task.chapter && !hasPoints && (
                         <div className="hint">
-                            У шагов главы нет координат: они не попадают на карту и в маршрут — только в подсказки «Попутно в любом рейде» на картах этой главы.
+                            {ui("У шагов главы нет координат: они не попадают на карту и в маршрут — только в подсказки «Попутно в любом рейде» на картах этой главы.")}
                         </div>
                     )}
                     {keys.length > 0 && (
                         <div className="task-items">
-                            <span className="muted">Ключи:</span>
+                            <span className="muted">{ui("Ключи:")}</span>
                             {keys.map((k) => (
-                                <span key={k.keys.join("|")} className="key-chip" title={k.given ? "Выдают при взятии квеста — не забудь взять в рейд" : undefined}>
+                                <span key={k.keys.join("|")} className="key-chip" title={k.given ? ui("Выдают при взятии квеста — не забудь взять в рейд") : undefined}>
                                     🔑 {k.keys.map((id) => <ItemIcon key={id} bundle={bundle} id={id} size={24} />)}
-                                    {k.given && <small>выдают</small>}
+                                    {k.given && <small>{ui("выдают")}</small>}
                                 </span>
                             ))}
                         </div>
                     )}
                     {startItems.length > 0 && (
                         <div className="task-items">
-                            <span className="muted">Выдают при взятии:</span>
+                            <span className="muted">{ui("Выдают при взятии:")}</span>
                             {startItems.map((s) => (
                                 <span key={s.item} className="start-item">
                                     <ItemIcon bundle={bundle} id={s.item} size={28} />
@@ -329,7 +330,7 @@ function TaskCard({
                                     {!o.zones?.length && focusObjective(o)}
                                     {planMaps.map(m => (
                                         <button className="link" key={m.key} onClick={() => onPlanStoryStep(task, o.id, m.key)}>
-                                            В план рейда · {m.name}
+                                            {ui("В план рейда ·")} {m.name}
                                         </button>
                                     ))}
                                     {objectiveChecks(o)}</>;
@@ -342,12 +343,12 @@ function TaskCard({
                                 <li key={o.id} className={o.optional ? "optional" : ""}>
                                     <div className="obj-line">
                                         {route}
-                                        <span className="obj-type">{OBJECTIVE_LABEL[o.type] ?? o.type}</span>
+                                        <span className="obj-type">{ui(OBJECTIVE_LABEL[o.type] ?? o.type)}</span>
                                         <span className="obj-text">
                                             {o.text}
                                             {o.count && o.count > 1 ? ` ×${o.count}` : ""}
                                             {o.fir && <span className="badge fir">FIR</span>}
-                                            {o.optional && <span className="badge">необяз.</span>}
+                                            {o.optional && <span className="badge">{ui("необяз.")}</span>}
                                         </span>
                                     </div>
                                     <div className="obj-extra">
@@ -365,7 +366,7 @@ function TaskCard({
                     </ul>}
                     {task.wiki && (
                         <a href={task.wiki} target="_blank" rel="noreferrer" className="link">
-                            Вики ↗
+                            {ui("Вики ↗")}
                         </a>
                     )}
                 </div>

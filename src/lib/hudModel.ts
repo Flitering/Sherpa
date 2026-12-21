@@ -1,3 +1,4 @@
+import { ui, pointName } from "./i18n.ts";
 // Модель навигатора: всё, что показывает HUD, в виде простых данных.
 // Её считает главное окно и отправляет в окно-виджет поверх игры (там только отрисовка).
 
@@ -107,7 +108,7 @@ export interface HudInput {
 export function guidance(map: GameMap, fix?: PlayerFix, goal?: Vec3, guide?: Guide) {
     if (guide?.blocked) return {
         distance: undefined, arrowDeg: undefined, arrived: false, floorText: "",
-        turnText: guide.pending ? "Расчёт пути…" : "Нет пути", nextAction: guide.pending ? "" : "Проверь этаж и проходы",
+        turnText: guide.pending ? ui("Расчёт пути…") : ui("Нет пути"), nextAction: guide.pending ? "" : ui("Проверь этаж и проходы"),
     };
     const first = guide?.sections?.[0];
     let distance: number | undefined;
@@ -124,29 +125,29 @@ export function guidance(map: GameMap, fix?: PlayerFix, goal?: Vec3, guide?: Gui
         if (rel !== undefined) {
             arrowDeg = rel;
             const a = Math.abs(Math.round(rel));
-            turnText = a < 15 ? "прямо" : a > 160 ? "развернись" : `${rel > 0 ? "направо" : "налево"} ${a}°`;
+            turnText = a < 15 ? ui("прямо") : a > 160 ? ui("развернись") : `${rel > 0 ? ui("направо") : ui("налево")} ${a}°`;
         } else {
             const [sx, sy] = mapScreenVec(map.display, aim.x - fix.position.x, aim.z - fix.position.z);
             arrowDeg = (Math.atan2(sx, -sy) * 180) / Math.PI;
-            turnText = "по карте";
+            turnText = ui("по карте");
         }
         const dy = goal.y - fix.position.y;
         if (first) {
             floorText = first.stair ?? "";
             if (first.points.length < 2 || (first.stair && first.length < 1)) {
                 arrowDeg = undefined;
-                turnText = first.stair ? first.transition?.toLowerCase() ?? "лестница" : "";
+                turnText = first.stair ? ui(first.transition ?? "Лестница").toLowerCase() : "";
             }
         } else if (Math.abs(dy) > FLOOR_M * 0.8) {
             const floors = Math.max(1, Math.round(Math.abs(dy) / FLOOR_M));
-            floorText = `${dy > 0 ? "▲ выше" : "▼ ниже"} на ${floors} эт.`;
+            floorText = ui`${dy > 0 ? ui("▲ выше") : ui("▼ ниже")} на ${floors} эт.`;
         }
     }
 
     // ближайшее действие по пути: вход, лестница
-    let nextAction = first?.stair && first.length >= 1 ? `${first.transition ?? "Лестница"} через ${Math.round(first.length)} м` : "";
+    let nextAction = first?.stair && first.length >= 1 ? ui`${ui(first.transition ?? "Лестница")} через ${Math.round(first.length)} м` : "";
     if (first?.door !== undefined) {
-        nextAction = first.door < 1.5 ? "Пройди через дверь" : `Дверь через ${Math.round(first.door)} м`;
+        nextAction = first.door < 1.5 ? ui("Пройди через дверь") : ui`Дверь через ${Math.round(first.door)} м`;
     }
     if (guide?.detail) {
         if (guide.points.length < 2) {
@@ -168,8 +169,8 @@ export function guidance(map: GameMap, fix?: PlayerFix, goal?: Vec3, guide?: Gui
                 }
             });
             const d = Math.max(0, Math.round(cum[bi]));
-            const what = ev.kind === "door-in" ? "вход в здание" : ev.kind === "door-out" ? "выход на улицу" : `${ev.kind === "up" ? "▲ наверх" : "▼ вниз"}: ${layerRu(ev.toLayerName ?? "")}`;
-            nextAction = d < 3 ? what : `${what} · через ${d} м`;
+            const what = ev.kind === "door-in" ? ui("вход в здание") : ev.kind === "door-out" ? ui("выход на улицу") : `${ev.kind === "up" ? ui("▲ наверх") : ui("▼ вниз")}: ${layerRu(ev.toLayerName ?? "")}`;
+            nextAction = d < 3 ? what : ui`${what} · через ${d} м`;
         }
     }
 
@@ -181,20 +182,20 @@ export function guidance(map: GameMap, fix?: PlayerFix, goal?: Vec3, guide?: Gui
 export function computeHud(inp: HudInput): HudModel {
     const { map, raid, fix, target, extract, guide } = inp;
     const goal: Vec3 | undefined = target?.point ?? extract?.position;
-    const goalName = target ? target.stop.task.name : extract ? `Выход: ${extract.name}` : "Проверьте выходы во вкладке «Рейды»";
+    const goalName = target ? target.stop.task.name : extract ? ui`Выход: ${pointName(extract)}` : ui("Проверьте выходы во вкладке «Рейды»");
 
     const directions = guidance(map, fix, goal, guide);
     const elapsed = (inp.now - inp.timerStart) / 1000;
     const idx = target ? raid.steps.indexOf(target) : -1;
     return {
-        raid: { name: raid.name, color: raid.color },
+        raid: { name: ui(raid.name), color: raid.color },
         map: { key: map.key, name: map.name, display: map.display },
         timerStart: inp.timerStart,
         raidSec: (map.raidDuration ?? 40) * 60,
-        stepText: target ? `Точка ${raid.index + 1}.${idx + 1} · ${idx + 1} из ${raid.steps.length}` : "Финиш — к выходу",
+        stepText: target ? ui`Точка ${raid.index + 1}.${idx + 1} · ${idx + 1} из ${raid.steps.length}` : ui("Финиш — к выходу"),
         behindMin: target && elapsed - target.eta > 60 ? Math.round((elapsed - target.eta) / 60) : 0,
         goalName,
-        objType: target ? OBJECTIVE_LABEL[target.stop.objective.type] ?? "" : undefined,
+        objType: target ? ui(OBJECTIVE_LABEL[target.stop.objective.type] ?? "") : undefined,
         objText: target?.stop.objective.text,
         players: target ? target.stop.players.map((p) => ({ name: p.name, color: p.color })) : [],
         hasTarget: !!target,

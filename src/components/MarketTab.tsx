@@ -1,3 +1,4 @@
+import { isEnglish, ui } from "../lib/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { useSticky } from "../lib/sticky";
 import type { GameMode } from "../types";
@@ -47,12 +48,12 @@ export default function MarketTab({ mode, onRefresh, setIntel, shotsDir }: Props
         const n = normalize(q);
         if (n.length < 2) return [];
         return market.list
-            .filter((i) => normalize(i.name).includes(n) || normalize(i.short) === n || normalize(i.short).startsWith(n))
+            .filter((i) => normalize(i.name).includes(n) || normalize(i.en ?? "").includes(n) || normalize(i.enShort ?? "").startsWith(n) || normalize(i.short) === n || normalize(i.short).startsWith(n))
             .sort((a, b) => (b.avg24 ?? b.traderPrice ?? 0) - (a.avg24 ?? a.traderPrice ?? 0))
             .slice(0, 40);
     }, [market, q]);
 
-    if (!market) return <div className="tab"><p className="empty">Загрузка цен…</p></div>;
+    if (!market) return <div className="tab"><p className="empty">{ui("Загрузка цен…")}</p></div>;
 
     const add = (id: string, qty = 1) =>
         setLoot((l) => {
@@ -71,16 +72,16 @@ export default function MarketTab({ mode, onRefresh, setIntel, shotsDir }: Props
     const scan = async (get: () => Promise<Blob | ImageBitmap | null>) => {
         setNote(undefined);
         try {
-            setBusy("получаю изображение…");
+            setBusy(ui("получаю изображение…"));
             const img = await get();
-            if (!img) return setNote("Изображение не найдено.");
+            if (!img) return setNote(ui("Изображение не найдено."));
             const text = await recognize(img, setBusy);
             const items = Object.fromEntries(market.list.map((i) => [i.id, { name: i.name, short: i.short }]));
             const found = matchItems(items, text);
             found.forEach((f) => add(f.itemId, f.count));
-            setNote(found.length ? `Добавлено позиций: ${found.length}. Проверь список — распознавание инвентаря пока неточное.` : "Предметы не распознаны.");
+            setNote(found.length ? ui`Добавлено позиций: ${found.length}. Проверь список — распознавание инвентаря пока неточное.` : ui("Предметы не распознаны."));
         } catch (e) {
-            if ((e as Error).name !== "NotAllowedError") setNote("Ошибка: " + (e as Error).message);
+            if ((e as Error).name !== "NotAllowedError") setNote(ui("Ошибка: ") + (e as Error).message);
         } finally {
             setBusy(undefined);
         }
@@ -94,25 +95,25 @@ export default function MarketTab({ mode, onRefresh, setIntel, shotsDir }: Props
                     {i.icon && <img src={i.icon} alt="" loading="lazy" referrerPolicy="no-referrer" />}
                 </span>
                 <div className="mk-info">
-                    <div className="name">{i.name}</div>
+                    <div className="name">{isEnglish() && i.en ? i.en : i.name}</div>
                     <div className="meta">
-                        {i.noFlea ? <span className="warn">не продаётся на барахолке</span> : <>рынок {rub(i.lastLow)} · {DEMAND_RU[a.demand]}</>}
+                        {i.noFlea ? <span className="warn">{ui("не продаётся на барахолке")}</span> : <>{ui("рынок")} {rub(i.lastLow)} · {ui(DEMAND_RU[a.demand])}</>}
                         {i.trader && traders[i.trader] && <> · {traders[i.trader].name} {rub(i.traderPrice)}</>}
                     </div>
                     <div className={"mk-advice is-" + a.best}>
-                        {a.best === "flea" && <>выставить за <b>{rub(a.fleaPrice)}</b> → чистыми {rub(a.fleaNet)}</>}
-                        {a.best === "trader" && <>продать торговцу за <b>{rub(a.traderPrice)}</b></>}
-                        {a.best === "none" && "нет цены"}
-                        <span className="muted"> · {rub(a.perSlot)}/клетка</span>
+                        {a.best === "flea" && <>{ui("выставить за")} <b>{rub(a.fleaPrice)}</b> {ui("→ чистыми")} {rub(a.fleaNet)}</>}
+                        {a.best === "trader" && <>{ui("продать торговцу за")} <b>{rub(a.traderPrice)}</b></>}
+                        {a.best === "none" && ui("нет цены")}
+                        <span className="muted"> · {rub(a.perSlot)}{ui("/клетка")}</span>
                     </div>
                 </div>
                 {onQty ? (
                     <div className="mk-qty">
                         <input type="number" min={1} value={qty} onChange={(e) => onQty(Math.max(1, Number(e.target.value) || 1))} />
-                        <button onClick={onRemove} title="Убрать">✕</button>
+                        <button onClick={onRemove} title={ui("Убрать")}>✕</button>
                     </div>
                 ) : (
-                    <button onClick={() => add(i.id)} title="В мой лут">+</button>
+                    <button onClick={() => add(i.id)} title={ui("В мой лут")}>+</button>
                 )}
             </div>
         );
@@ -121,49 +122,49 @@ export default function MarketTab({ mode, onRefresh, setIntel, shotsDir }: Props
     return (
         <div className="tab">
             <div className="panel-title">
-                <span>Барахолка · {mode === "pve" ? "PvE" : "PvP"}</span>
-                <small>цены от {new Date(market.updatedAt).toLocaleString("ru-RU")}</small>
+                <span>{ui("Барахолка ·")} {mode === "pve" ? "PvE" : "PvP"}</span>
+                <small>{ui("цены от")} {new Date(market.updatedAt).toLocaleString(document.documentElement.lang)}</small>
             </div>
             <div className="row">
                 <button
                     onClick={async () => {
-                        setBusy("обновляю цены…");
+                        setBusy(ui("обновляю цены…"));
                         try {
                             await onRefresh();
-                            setNote("Цены обновлены с tarkov.dev.");
+                            setNote(ui("Цены обновлены с tarkov.dev."));
                         } catch (e) {
-                            setNote("Не удалось обновить: " + (e as Error).message);
+                            setNote(ui("Не удалось обновить: ") + (e as Error).message);
                         } finally {
                             setBusy(undefined);
                         }
                     }}
                     disabled={!!busy}
                 >
-                    ⟳ Обновить цены
+                    {ui("⟳ Обновить цены")}
                 </button>
-                <label className="check" title="Разведцентр 3 уровня снижает комиссию барахолки на 30%">
-                    <input type="checkbox" checked={intel} onChange={(e) => setIntel(e.target.checked)} /> Разведцентр 3 ур.
+                <label className="check" title={ui("Разведцентр 3 уровня снижает комиссию барахолки на 30%")}>
+                    <input type="checkbox" checked={intel} onChange={(e) => setIntel(e.target.checked)} /> {ui("Разведцентр 3 ур.")}
                 </label>
             </div>
-            <input className="search" placeholder="Найти предмет: название или короткое имя" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className="search" placeholder={ui("Найти предмет: название или короткое имя")} value={q} onChange={(e) => setQ(e.target.value)} />
             {results.map((i) => renderRow({ key: i.id, i }))}
 
             <div className="panel-title">
-                <span>Мой лут</span>
+                <span>{ui("Мой лут")}</span>
                 <small>
-                    {lootRows.length} поз. · всего ≈ {rub(total)}
+                    {lootRows.length} {ui("поз. · всего ≈")} {rub(total)}
                 </small>
             </div>
             <div className="row">
-                <button onClick={() => scan(captureScreen)} disabled={!!busy}>🖥 Снимок инвентаря</button>
-                {shotsDir && <button onClick={() => scan(() => latestScreenshot(shotsDir))} disabled={!!busy}>🖼 Последний скриншот</button>}
+                <button onClick={() => scan(captureScreen)} disabled={!!busy}>{ui("🖥 Снимок инвентаря")}</button>
+                {shotsDir && <button onClick={() => scan(() => latestScreenshot(shotsDir))} disabled={!!busy}>{ui("🖼 Последний скриншот")}</button>}
                 <label className="button">
-                    📂 Файл
+                    {ui("📂 Файл")}
                     <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && scan(async () => e.target.files![0])} />
                 </label>
-                {loot.length > 0 && <button onClick={() => confirm("Очистить список лута?") && setLoot([])}>Очистить</button>}
+                {loot.length > 0 && <button onClick={() => confirm(ui("Очистить список лута?")) && setLoot([])}>{ui("Очистить")}</button>}
             </div>
-            <p className="hint">Распознавание инвентаря — бета: читаются короткие названия в ячейках. Добавляй и поправляй вручную через поиск.</p>
+            <p className="hint">{ui("Распознавание инвентаря — бета: читаются короткие названия в ячейках. Добавляй и поправляй вручную через поиск.")}</p>
             {busy && <div className="hint">⏳ {busy}</div>}
             {note && <div className="sync-note">{note}</div>}
             {lootRows.map((r) =>
@@ -176,8 +177,7 @@ export default function MarketTab({ mode, onRefresh, setIntel, shotsDir }: Props
                 }),
             )}
             <p className="hint">
-                Рекомендация: на 1% ниже самого дешёвого лота; если спрос растёт или лотов мало — ближе к средней за сутки (не выше +6%); если цена падает — на 3% ниже, чтобы
-                ушло быстро. Комиссия считается по формуле игры. Торговец предлагается, если с барахолки выходит меньше чем на 5% выгоднее.
+                {ui("Рекомендация: на 1% ниже самого дешёвого лота; если спрос растёт или лотов мало — ближе к средней за сутки (не выше +6%); если цена падает — на 3% ниже, чтобы ушло быстро. Комиссия считается по формуле игры. Торговец предлагается, если с барахолки выходит меньше чем на 5% выгоднее.")}
             </p>
         </div>
     );

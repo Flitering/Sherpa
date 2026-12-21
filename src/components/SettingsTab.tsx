@@ -1,3 +1,5 @@
+import { LanguagePicker } from "./LanguagePicker";
+import { ui } from "../lib/i18n";
 import { useEffect, useState } from "react";
 import type { PlayerFix } from "../lib/navigator";
 import type { LogState } from "../lib/gamelogs";
@@ -59,141 +61,140 @@ export default function SettingsTab(p: Props) {
     const filesOk = !!desktop || fsSupported();
     return (
         <div className="tab">
+            <LanguagePicker />
             {filesOk ? (
                 <>
                     <div className="panel-title">
-                        <span>Позиция по скриншотам</span>
+                        <span>{ui("Позиция по скриншотам")}</span>
                     </div>
                     <p className="hint">
-                        {desktop ? "Папка скриншотов игры находится автоматически. " : "Выбери папку Документы\\Escape From Tarkov\\Screenshots. "}
-                        Нажимай в рейде клавишу скриншота — игра запишет координаты и направление взгляда в имя файла, навигатор покажет тебя на карте. Подходит{" "}
-                        <b>любая</b> клавиша: приложение следит за новыми файлами, а не за клавиатурой.
+                        {desktop ? ui("Папка скриншотов игры находится автоматически. ") : ui("Выбери папку Документы\\Escape From Tarkov\\Screenshots. ")}
+                        {ui("Нажимай в рейде клавишу скриншота — игра запишет координаты и направление взгляда в имя файла, навигатор покажет тебя на карте. Подходит")}{" "}
+                        <b>{ui("любая")}</b> {ui("клавиша: приложение следит за новыми файлами, а не за клавиатурой.")}
                     </p>
-                    <Link desktopMode={!!desktop} label="Скриншоты" link={p.shots} onConnect={p.connectShots} onOff={() => p.disconnect("shots")} />
+                    <Link desktopMode={!!desktop} label={ui("Скриншоты")} link={p.shots} onConnect={p.connectShots} onOff={() => p.disconnect("shots")} />
                     <label className="field">
-                        Клавиша скриншота в игре (для подсказок)
+                        {ui("Клавиша скриншота в игре (для подсказок)")}
                         <input value={p.screenshotKey} onChange={(e) => p.setScreenshotKey(e.target.value)} placeholder="Print Screen" />
                     </label>
                     {p.fix && (
                         <div className="fix">
                             x {p.fix.position.x.toFixed(1)} · y {p.fix.position.y.toFixed(1)} · z {p.fix.position.z.toFixed(1)}
-                            {p.fix.heading !== undefined && ` · взгляд ${Math.round(p.fix.heading)}°`}
+                            {p.fix.heading !== undefined && ui` · взгляд ${Math.round(p.fix.heading)}°`}
                         </div>
                     )}
 
                     <div className="panel-title">
-                        <span>Симулятор движения (отладка)</span>
+                        <span>{ui("Симулятор движения (отладка)")}</span>
                     </div>
                     <p className="hint">
-                        Позиция рисуется сама и подаётся в то же состояние, что и разбор имён файлов скриншотов: наглядно видно, как маршрут перестраивается под перемещение игрока.
-                        Во время прогона настоящие скриншоты игнорируются. Если рейда нет в логах игры, начало рейда и точка старта подставляются, чтобы режим «от твоей позиции» заработал.
-                        В любом режиме прогона позицию можно поставить и вручную — кликом по свободному месту карты или перетаскиванием маркера игрока.
+                        {ui("Позиция рисуется сама и подаётся в то же состояние, что и разбор имён файлов скриншотов: наглядно видно, как маршрут перестраивается под перемещение игрока. Во время прогона настоящие скриншоты игнорируются. Если рейда нет в логах игры, начало рейда и точка старта подставляются, чтобы режим «от твоей позиции» заработал. В любом режиме прогона позицию можно поставить и вручную — кликом по свободному месту карты или перетаскиванием маркера игрока.")}
                     </p>
                     <div className="row">
                         <label className="field">
-                            Как идём
+                            {ui("Как идём")}
                             <select value={p.sim.cfg.mode} onChange={(e) => p.sim.setCfg({ ...p.sim.cfg, mode: e.target.value as SimMode })}>
                                 {SIM_MODES.map((m) => (
                                     <option key={m.id} value={m.id}>
-                                        {m.name}
+                                        {ui(m.name)}
                                     </option>
                                 ))}
                             </select>
                         </label>
                         <label className="field">
-                            Скорость, м/с
+                            {ui("Скорость, м/с")}
                             <input type="number" min={0.5} max={30} step={0.5} value={p.sim.cfg.speed} onChange={(e) => p.sim.setCfg({ ...p.sim.cfg, speed: Math.max(0.5, Number(e.target.value) || 0.5) })} />
                         </label>
                         <label className="field">
-                            Шаг каждый, с
+                            {ui("Шаг каждый, с")}
                             <input type="number" min={0.2} max={10} step={0.2} value={p.sim.cfg.every} onChange={(e) => p.sim.setCfg({ ...p.sim.cfg, every: Math.max(0.2, Number(e.target.value) || 0.2) })} />
                         </label>
                         <label className="field">
-                            Радиус кругов и блуждания, м (с нового прогона)
+                            {ui("Радиус кругов и блуждания, м (с нового прогона)")}
                             <input type="number" min={10} max={600} step={10} value={p.sim.cfg.radius} onChange={(e) => p.sim.setCfg({ ...p.sim.cfg, radius: Math.max(10, Number(e.target.value) || 10) })} />
                         </label>
                     </div>
                     <label className="check">
-                        <input type="checkbox" checked={p.sim.cfg.autoStart} onChange={(e) => p.sim.setCfg({ ...p.sim.cfg, autoStart: e.target.checked })} /> автостарт: после «Пуск» игрок сразу идёт; без галочки прогон сразу встаёт на паузу
+                        <input type="checkbox" checked={p.sim.cfg.autoStart} onChange={(e) => p.sim.setCfg({ ...p.sim.cfg, autoStart: e.target.checked })} /> {ui("автостарт: после «Пуск» игрок сразу идёт; без галочки прогон сразу встаёт на паузу")}
                     </label>
                     <label className="check">
-                        <input type="checkbox" checked={p.sim.cfg.loop} onChange={(e) => p.sim.setCfg({ ...p.sim.cfg, loop: e.target.checked })} /> повторять маршрут по кругу
+                        <input type="checkbox" checked={p.sim.cfg.loop} onChange={(e) => p.sim.setCfg({ ...p.sim.cfg, loop: e.target.checked })} /> {ui("повторять маршрут по кругу")}
                     </label>
                     <label className="check">
-                        <input type="checkbox" checked={p.sim.cfg.eat} onChange={(e) => p.sim.setCfg({ ...p.sim.cfg, eat: e.target.checked })} /> отмечать цели взятыми при подходе (только в сессии, прогресс не сохраняется)
+                        <input type="checkbox" checked={p.sim.cfg.eat} onChange={(e) => p.sim.setCfg({ ...p.sim.cfg, eat: e.target.checked })} /> {ui("отмечать цели взятыми при подходе (только в сессии, прогресс не сохраняется)")}
                     </label>
                     <label className="check">
-                        <input type="checkbox" checked={p.sim.cfg.inRaid} onChange={(e) => p.sim.setCfg({ ...p.sim.cfg, inRaid: e.target.checked })} /> считать, что мы в рейде (стрелка HUD и перестроение остатка маршрута)
+                        <input type="checkbox" checked={p.sim.cfg.inRaid} onChange={(e) => p.sim.setCfg({ ...p.sim.cfg, inRaid: e.target.checked })} /> {ui("считать, что мы в рейде (стрелка HUD и перестроение остатка маршрута)")}
                     </label>
                     <div className="row">
                         {p.sim.cfg.mode === "manual" ? (
-                            <button onClick={p.sim.onStart}>{p.sim.has ? "Вернуть в начало" : "Пуск"}</button>
+                            <button onClick={p.sim.onStart}>{p.sim.has ? ui("Вернуть в начало") : ui("Пуск")}</button>
                         ) : p.sim.on ? (
-                            <button onClick={p.sim.onPause}>Пауза</button>
+                            <button onClick={p.sim.onPause}>{ui("Пауза")}</button>
                         ) : p.sim.has ? (
-                            <button onClick={p.sim.onResume}>Продолжить</button>
+                            <button onClick={p.sim.onResume}>{ui("Продолжить")}</button>
                         ) : (
-                            <button onClick={p.sim.onStart}>Пуск</button>
+                            <button onClick={p.sim.onStart}>{ui("Пуск")}</button>
                         )}
                         {p.sim.cfg.mode !== "manual" && !p.sim.on && p.sim.has && (
-                            <button onClick={p.sim.onStart}>Заново</button>
+                            <button onClick={p.sim.onStart}>{ui("Заново")}</button>
                         )}
                         {p.sim.cfg.mode !== "manual" && (
                             <button onClick={p.sim.onStep} disabled={!p.sim.has || p.sim.on}>
-                                ▸ Шаг
+                                {ui("▸ Шаг")}
                             </button>
                         )}
                         <button onClick={p.sim.onStop} disabled={!p.sim.has}>
-                            Стоп
+                            {ui("Стоп")}
                         </button>
                     </div>
                     {p.sim.cfg.mode === "manual" && (
                         <p className="hint">
-                            В ручном режиме игрок ходит только от вас: клик по свободному месту карты или перетаскивание синего маркера игрока. Перестроение маршрута при этом работает по обычным правилам — свои пороги «ушёл далеко» и пауза между перестроениями.
+                            {ui("В ручном режиме игрок ходит только от вас: клик по свободному месту карты или перетаскивание синего маркера игрока. Перестроение маршрута при этом работает по обычным правилам — свои пороги «ушёл далеко» и пауза между перестроениями.")}
                         </p>
                     )}
                     {p.sim.text && <div className="fix">{p.sim.text}</div>}
 
                     <div className="panel-title">
-                        <span>Логи игры</span>
+                        <span>{ui("Логи игры")}</span>
                     </div>
-                    <p className="hint">Из логов — карта, начало и конец рейда, режим PvP/PvE и взятые/сданные квесты.</p>
-                    <Link desktopMode={!!desktop} label="Логи" link={p.logs} onConnect={p.connectLogs} onOff={() => p.disconnect("logs")} />
+                    <p className="hint">{ui("Из логов — карта, начало и конец рейда, режим PvP/PvE и взятые/сданные квесты.")}</p>
+                    <Link desktopMode={!!desktop} label={ui("Логи")} link={p.logs} onConnect={p.connectLogs} onOff={() => p.disconnect("logs")} />
                     {p.logs.status === "on" && (
                         <div className="fix">
                             {p.log?.logFile ? (
                                 <>
-                                    Сессия игры: <b>{sessionDate(p.log.logFile)}</b>
+                                    {ui("Сессия игры:")} <b>{sessionDate(p.log.logFile)}</b>
                                     {p.log.mapNameId ? (
                                         <>
                                             {" "}
-                                            · последний рейд: <b>{p.log.mapNameId}</b>
-                                            {p.log.raidStart && ` · ${p.log.raidConfirmed === false ? "поиск матча" : "начало"} ${new Date(p.log.raidStart).toLocaleTimeString("ru-RU")}`}
+                                            {ui("· последний рейд:")} <b>{p.log.mapNameId}</b>
+                                            {p.log.raidStart && ` · ${p.log.raidConfirmed === false ? ui("поиск матча") : ui("начало")} ${new Date(p.log.raidStart).toLocaleTimeString(document.documentElement.lang)}`}
                                         </>
                                     ) : (
-                                        " · рейдов в ней пока нет"
+                                        ui(" · рейдов в ней пока нет")
                                     )}
                                 </>
                             ) : (
-                                "В папке нет сессий игры — проверь, что выбрана папка Logs той игры, в которую играешь (в версии 1.0 это …\\build\\Logs)."
+                                ui("В папке нет сессий игры — проверь, что выбрана папка Logs той игры, в которую играешь (в версии 1.0 это …\\build\\Logs).")
                             )}
                         </div>
                     )}
                     {p.logs.status === "on" && (
                         <>
                             <label className="check">
-                                <input type="checkbox" checked={p.autoSync} onChange={(e) => p.setAutoSync(e.target.checked)} /> Отмечать квесты по логам (игрок «{p.meName}»)
+                                <input type="checkbox" checked={p.autoSync} onChange={(e) => p.setAutoSync(e.target.checked)} /> {ui("Отмечать квесты по логам (игрок «")}{p.meName}»)
                             </label>
                             <button onClick={p.onSyncHistory} disabled={!!p.historyProgress}>
-                                {p.historyProgress ?? "⟳ Загрузить прогресс из всех логов игры"}
+                                {p.historyProgress ?? ui("⟳ Загрузить прогресс из всех логов игры")}
                             </button>
-                            <div className="hint">Игра хранит логи только последних сессий: квесты, взятые раньше, по логам не найти — распознай список заданий со скриншота на вкладке «Квесты».</div>
+                            <div className="hint">{ui("Игра хранит логи только последних сессий: квесты, взятые раньше, по логам не найти — распознай список заданий со скриншота на вкладке «Квесты».")}</div>
                         </>
                     )}
                     {p.syncNote && <div className="sync-note">{p.syncNote}</div>}
                 </>
             ) : (
-                <p className="hint">Папки игры (скриншоты и логи) в этом браузере недоступны. Установи приложение Sherpa для Windows — в нём всё работает без настроек браузера.</p>
+                <p className="hint">{ui("Папки игры (скриншоты и логи) в этом браузере недоступны. Установи приложение Sherpa для Windows — в нём всё работает без настроек браузера.")}</p>
             )}
 
             <ResetPanel players={p.players} activePlayer={p.activePlayer} onReset={p.onResetProgress} />
@@ -216,11 +217,10 @@ function ResetPanel({ players, activePlayer, onReset }: { players: Player[]; act
     return (
         <>
             <div className="panel-title">
-                <span>Прогресс квестов</span>
+                <span>{ui("Прогресс квестов")}</span>
             </div>
             <p className="hint">
-                Сброс снимает у игрока все отметки «активен» и «выполнен» и галочки целей. После него прогресс можно собрать заново: «Загрузить прогресс из всех логов игры»
-                выше и «Распознать задания со скриншота» на вкладке «Квесты».
+                {ui("Сброс снимает у игрока все отметки «активен» и «выполнен» и галочки целей. После него прогресс можно собрать заново: «Загрузить прогресс из всех логов игры» выше и «Распознать задания со скриншота» на вкладке «Квесты».")}
             </p>
             <div className="row">
                 <select value={who} onChange={(e) => setWho(e.target.value)}>
@@ -229,19 +229,19 @@ function ResetPanel({ players, activePlayer, onReset }: { players: Player[]; act
                             {x.name}
                         </option>
                     ))}
-                    {players.length > 1 && <option value="all">все игроки</option>}
+                    {players.length > 1 && <option value="all">{ui("все игроки")}</option>}
                 </select>
                 <button
                     className="danger"
                     disabled={!count}
                     onClick={() => {
-                        const name = target ? `игрока «${target.name}»` : "всех игроков";
-                        if (!window.confirm(`Сбросить статусы квестов ${name}? Отметок: ${count}. Отменить сброс нельзя.`)) return;
+                        const name = target ? ui`игрока «${target.name}»` : ui("всех игроков");
+                        if (!window.confirm(ui`Сбросить статусы квестов ${name}? Отметок: ${count}. Отменить сброс нельзя.`)) return;
                         onReset(target ? target.id : null);
-                        setNote(`Сброшено отметок: ${count}.`);
+                        setNote(ui`Сброшено отметок: ${count}.`);
                     }}
                 >
-                    Сбросить статусы квестов
+                    {ui("Сбросить статусы квестов")}
                 </button>
             </div>
             {note && <div className="sync-note">{note}</div>}
@@ -261,10 +261,10 @@ function DataPanel({ onUpdated }: { onUpdated: () => void }) {
     return (
         <>
             <div className="panel-title">
-                <span>Цены tarkov.dev</span>
-                <small>{info?.lastSync ? `обновлено ${new Date(info.lastSync).toLocaleString("ru-RU")}` : "нет обновлений"}</small>
+                <span>{ui("Цены tarkov.dev")}</span>
+                <small>{info?.lastSync ? ui`обновлено ${new Date(info.lastSync).toLocaleString(document.documentElement.lang)}` : ui("нет обновлений")}</small>
             </div>
-            <p className="hint">Карты и квесты входят в сборку Sherpa.</p>
+            <p className="hint">{ui("Карты и квесты входят в сборку Sherpa.")}</p>
             <button
                 disabled={busy}
                 onClick={async () => {
@@ -275,13 +275,13 @@ function DataPanel({ onUpdated }: { onUpdated: () => void }) {
                         setInfo(await desktop!.data.info());
                         onUpdated();
                     } catch (e) {
-                        setLog((l) => [...l, "Ошибка: " + (e as Error).message]);
+                        setLog((l) => [...l, ui("Ошибка: ") + (e as Error).message]);
                     } finally {
                         setBusy(false);
                     }
                 }}
             >
-                {busy ? "⏳ Обновляю…" : "⟳ Обновить цены"}
+                {busy ? ui("⏳ Обновляю…") : ui("⟳ Обновить цены")}
             </button>
             {log.length > 0 && <pre className="raw">{log.join("\n")}</pre>}
         </>
@@ -293,24 +293,24 @@ function Link({ label, link, onConnect, onOff, desktopMode }: { label: string; l
         <div className={"link-row " + link.status}>
             <span className="led" />
             <div className="link-info">
-                <b>{label}</b>: {STATUS[link.status]}
+                <b>{label}</b>: {ui(STATUS[link.status])}
                 {link.name && <div className="muted path">{link.name}</div>}
                 {link.error && <div className="warn">{link.error}</div>}
             </div>
             {desktopMode ? (
                 <div className="row">
-                    <button onClick={onConnect}>Выбрать…</button>
+                    <button onClick={onConnect}>{ui("Выбрать…")}</button>
                     {link.status === "on" && (
-                        <button onClick={onOff} title="Снова искать автоматически">
-                            Авто
+                        <button onClick={onOff} title={ui("Снова искать автоматически")}>
+                            {ui("Авто")}
                         </button>
                     )}
                 </div>
             ) : link.status === "on" ? (
-                <button onClick={onOff}>Отключить</button>
+                <button onClick={onOff}>{ui("Отключить")}</button>
             ) : (
                 <button className="primary" onClick={onConnect}>
-                    {link.status === "need-permission" ? "Разрешить" : "Выбрать папку"}
+                    {link.status === "need-permission" ? ui("Разрешить") : ui("Выбрать папку")}
                 </button>
             )}
         </div>

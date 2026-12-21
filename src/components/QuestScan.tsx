@@ -1,3 +1,4 @@
+import { ui } from "../lib/i18n";
 import { useState } from "react";
 import { useSticky } from "../lib/sticky";
 import type { Bundle, Player } from "../types";
@@ -25,11 +26,11 @@ export default function QuestScan({ bundle, players, activePlayer, shotsDir, onA
     const run = async (get: () => Promise<Blob | ImageBitmap | null>) => {
         setNote(undefined);
         try {
-            setBusy("получаю изображение…");
+            setBusy(ui("получаю изображение…"));
             const img = await get();
             if (!img) {
                 setBusy(undefined);
-                setNote("Изображение не найдено.");
+                setNote(ui("Изображение не найдено."));
                 return;
             }
             const text = await recognize(img, (p) => setBusy(p));
@@ -40,10 +41,10 @@ export default function QuestScan({ bundle, players, activePlayer, shotsDir, onA
             const fresh = m.filter((x) => !prev.some((p) => p.taskId === x.taskId));
             setMatches([...prev, ...fresh]);
             setChecked((c) => new Set([...c, ...fresh.map((x) => x.taskId)]));
-            if (!m.length) setNote("Названия заданий не найдены. Сделай скриншот вкладки «Задачи» крупнее, без перекрытий.");
-            else if (prev.length) setNote(`Добавлено с этого снимка: ${fresh.length}. Список длиннее экрана — прокрути его в игре и распознай ещё раз.`);
+            if (!m.length) setNote(ui("Названия заданий не найдены. Сделай скриншот вкладки «Задачи» крупнее, без перекрытий."));
+            else if (prev.length) setNote(ui`Добавлено с этого снимка: ${fresh.length}. Список длиннее экрана — прокрути его в игре и распознай ещё раз.`);
         } catch (e) {
-            if ((e as Error).name !== "NotAllowedError") setNote("Ошибка: " + (e as Error).message);
+            if ((e as Error).name !== "NotAllowedError") setNote(ui("Ошибка: ") + (e as Error).message);
         } finally {
             setBusy(undefined);
         }
@@ -61,33 +62,32 @@ export default function QuestScan({ bundle, players, activePlayer, shotsDir, onA
     if (!open) {
         return (
             <button className="wide" onClick={() => setOpen(true)}>
-                📷 Распознать задания со скриншота
+                {ui("📷 Распознать задания со скриншота")}
             </button>
         );
     }
     return (
         <section className="scan">
             <div className="panel-title">
-                <span>Распознать задания</span>
+                <span>{ui("Распознать задания")}</span>
                 <button className="link" onClick={() => setOpen(false)}>
-                    свернуть
+                    {ui("свернуть")}
                 </button>
             </div>
             <p className="hint">
-                Открой в игре список заданий (персонаж → «Задачи», режим «в процессе») и сделай снимок. Найденные квесты станут активными, а все квесты, без которых они бы не
-                открылись, — выполненными. Список длиннее экрана — прокрути его и распознай ещё раз: найденное складывается.
+                {ui("Открой в игре список заданий (персонаж → «Задачи», режим «в процессе») и сделай снимок. Найденные квесты станут активными, а все квесты, без которых они бы не открылись, — выполненными. Список длиннее экрана — прокрути его и распознай ещё раз: найденное складывается.")}
             </p>
             <div className="row">
                 <button onClick={() => run(captureScreen)} disabled={!!busy}>
-                    🖥 Снимок экрана
+                    {ui("🖥 Снимок экрана")}
                 </button>
                 {shotsDir && (
                     <button onClick={() => run(() => latestScreenshot(shotsDir))} disabled={!!busy}>
-                        🖼 Последний скриншот игры
+                        {ui("🖼 Последний скриншот игры")}
                     </button>
                 )}
                 <label className="button">
-                    📂 Файл
+                    {ui("📂 Файл")}
                     <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && run(async () => e.target.files![0])} />
                 </label>
             </div>
@@ -99,7 +99,7 @@ export default function QuestScan({ bundle, players, activePlayer, shotsDir, onA
                     if (f) run(async () => f);
                 }}
             >
-                или вставь картинку сюда (Ctrl+V)
+                {ui("или вставь картинку сюда (Ctrl+V)")}
             </div>
             {busy && <div className="hint">⏳ {busy}</div>}
             {note && <div className="hint warn">{note}</div>}
@@ -130,7 +130,7 @@ export default function QuestScan({ bundle, players, activePlayer, shotsDir, onA
                                 setChecked(new Set());
                             }}
                         >
-                            очистить
+                            {ui("очистить")}
                         </button>
                         <select value={player} onChange={(e) => setPlayer(e.target.value)}>
                             {players.map((p) => (
@@ -148,14 +148,14 @@ export default function QuestScan({ bundle, players, activePlayer, shotsDir, onA
                                 setChecked(new Set());
                             }}
                         >
-                            Отметить: {checked.size} активных, +{preview} выполненных
+                            {ui("Отметить:")} {checked.size} {ui("активных, +")}{preview} {ui("выполненных")}
                         </button>
                     </div>
                 </>
             )}
             {raw && (
                 <details className="hint">
-                    <summary>распознанный текст</summary>
+                    <summary>{ui("распознанный текст")}</summary>
                     <pre className="raw">{raw}</pre>
                 </details>
             )}

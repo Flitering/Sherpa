@@ -1,3 +1,4 @@
+import { ui, pointName } from "../lib/i18n";
 import { exitFrame, exitGlyph, exitInk, exitBackground } from "../lib/exitIcon";
 import { useEffect, useState } from "react";
 import type { GameMap, MapPoint, Vec3 } from "../types";
@@ -22,7 +23,7 @@ export function spotsText(session: Session, s: RaidStep): string {
     const empty = session.emptied?.[s.stop.id] ?? 0;
     const left = s.stop.points.length;
     if (left < 2 && !empty) return "";
-    return `мест осталось: ${left}${empty ? ` · пустых: ${empty}` : ""}`;
+    return ui`мест осталось: ${left}${empty ? ui` · пустых: ${empty}` : ""}`;
 }
 
 interface Props {
@@ -85,7 +86,7 @@ export default function Hud({ map, session, fix, target, remaining, extract, onD
     const elapsed = (now - start) / 1000;
     const raidSec = (map.raidDuration ?? 40) * 60;
     const goal: Vec3 | undefined = target?.point ?? extract?.position;
-    const goalName = target ? target.stop.task.name : extract ? `Выход: ${extract.name}` : "Проверьте выходы во вкладке «Рейды»";
+    const goalName = target ? target.stop.task.name : extract ? ui`Выход: ${pointName(extract)}` : ui("Проверьте выходы во вкладке «Рейды»");
 
     const { distance, arrowDeg, turnText, floorText, nextAction, arrived } = guidance(map, fix, goal, guide);
     const age = fix ? Math.round((now - fix.time) / 1000) : undefined;
@@ -93,16 +94,16 @@ export default function Hud({ map, session, fix, target, remaining, extract, onD
 
     return (
         <div className={"hud" + (compact ? " compact" : "")}>
-            <div className={"hud-top" + (onDragStart ? " draggable" : "")} style={{ borderColor: session.raid.color }} onPointerDown={onDragStart} title={onDragStart ? "Перетащи, чтобы передвинуть" : undefined}>
+            <div className={"hud-top" + (onDragStart ? " draggable" : "")} style={{ borderColor: session.raid.color }} onPointerDown={onDragStart} title={onDragStart ? ui("Перетащи, чтобы передвинуть") : undefined}>
                 <span className="hud-raid" style={{ color: session.raid.color }}>
                     {onDragStart && <span className="grip">⠿ </span>}
-                    {session.raid.name}
+                    {ui(session.raid.name)}
                 </span>
                 <span className={"hud-timer" + (elapsed > raidSec * 0.85 ? " late" : "")}>
                     {fmt(elapsed)} <small>/ {fmt(raidSec)}</small>
                 </span>
                 {onToggleCompact && (
-                    <button className="hud-mini" onPointerDown={(e) => e.stopPropagation()} onClick={onToggleCompact} title={compact ? "Развернуть" : "Свернуть в компактный вид"}>
+                    <button className="hud-mini" onPointerDown={(e) => e.stopPropagation()} onClick={onToggleCompact} title={compact ? ui("Развернуть") : ui("Свернуть в компактный вид")}>
                         {compact ? "▣" : "▭"}
                     </button>
                 )}
@@ -111,14 +112,14 @@ export default function Hud({ map, session, fix, target, remaining, extract, onD
             <div className="hud-main">
                 <div className={"hud-arrow" + (arrived ? " arrived" : "")}>
                     {arrived ? (
-                        <span className="hud-here">НА МЕСТЕ</span>
+                        <span className="hud-here">{ui("НА МЕСТЕ")}</span>
                     ) : arrowDeg !== undefined ? (
                         <svg viewBox="-50 -50 100 100" style={{ transform: `rotate(${arrowDeg}deg)` }}>
                             <path d="M0 -42 L26 18 L0 6 L-26 18 Z" />
                         </svg>
                     ) : (
                         <span className="hud-noscr">
-                            нажми
+                            {ui("нажми")}
                             <br />
                             <b>{screenshotKey}</b>
                         </span>
@@ -127,13 +128,13 @@ export default function Hud({ map, session, fix, target, remaining, extract, onD
                 <div className="hud-dist">
                     {distance !== undefined ? (
                         <>
-                            <b>{Math.round(distance)}</b> м
+                            <b>{Math.round(distance)}</b> {ui("м")}
                         </>
                     ) : (
                         "—"
                     )}
                     <div className="hud-turn">{turnText}</div>
-                    {guide && !guide.blocked && <div className="hud-path">по пути · ~{Math.max(1, Math.round((guide.length * 1.1) / 2.2 / 60))} мин</div>}
+                    {guide && !guide.blocked && <div className="hud-path">{ui("по пути · ~")}{Math.max(1, Math.round((guide.length * 1.1) / 2.2 / 60))} {ui("мин")}</div>}
                     {floorText && <div className="hud-floor">{floorText}</div>}
                     {nextAction && <div className="hud-next">{nextAction}</div>}
                 </div>
@@ -144,17 +145,17 @@ export default function Hud({ map, session, fix, target, remaining, extract, onD
                     <div className="hud-name">{goalName}</div>
                     {target && (
                         <div className="hud-obj">
-                            <b>{OBJECTIVE_LABEL[target.stop.objective.type] ?? ""}</b> {target.stop.objective.text}
+                            <b>{ui(OBJECTIVE_LABEL[target.stop.objective.type] ?? "")}</b> {target.stop.objective.text}
                         </div>
                     )}
                     {target && (
                         <button className="primary wide" onClick={onDone}>
-                            ✓ Выполнено
+                            {ui("✓ Выполнено")}
                         </button>
                     )}
                     {target && canMarkEmpty(session, target) && (
-                        <button className="wide" onClick={onEmpty} title="Предмета здесь нет — к следующему возможному месту">
-                            ✗ Здесь нет · {target.stop.points.length > 1 ? `ещё ${target.stop.points.length - 1}` : "мест не осталось"}
+                        <button className="wide" onClick={onEmpty} title={ui("Предмета здесь нет — к следующему возможному месту")}>
+                            {ui("✗ Здесь нет ·")} {target.stop.points.length > 1 ? ui`ещё ${target.stop.points.length - 1}` : ui("мест не осталось")}
                         </button>
                     )}
                 </div>
@@ -162,13 +163,13 @@ export default function Hud({ map, session, fix, target, remaining, extract, onD
                 <>
             <div className="hud-target">
                 <div className="hud-step">
-                    {target ? `Точка ${session.raid.steps.indexOf(target) + 1} из ${session.raid.steps.length}` : "Финиш"}
-                    {target && behind > 60 && <span className="late"> · отстаём на {Math.round(behind / 60)} мин</span>}
+                    {target ? ui`Точка ${session.raid.steps.indexOf(target) + 1} из ${session.raid.steps.length}` : ui("Финиш")}
+                    {target && behind > 60 && <span className="late"> {ui("· отстаём на")} {Math.round(behind / 60)} {ui("мин")}</span>}
                 </div>
                 <div className="hud-name">{goalName}</div>
                 {target && (
                     <div className="hud-obj">
-                        <b>{OBJECTIVE_LABEL[target.stop.objective.type] ?? ""}</b> {target.stop.objective.text}
+                        <b>{ui(OBJECTIVE_LABEL[target.stop.objective.type] ?? "")}</b> {target.stop.objective.text}
                     </div>
                 )}
                 {target && spotsText(session, target) && <div className="hud-spots">{spotsText(session, target)}</div>}
@@ -188,21 +189,21 @@ export default function Hud({ map, session, fix, target, remaining, extract, onD
             <div className="hud-actions">
                 {target && (
                     <button className="primary" onClick={onDone}>
-                        ✓ Выполнено
+                        {ui("✓ Выполнено")}
                     </button>
                 )}
                 {target && canMarkEmpty(session, target) && (
-                    <button onClick={onEmpty} title="Предмета здесь нет — убрать место и перестроить маршрут">
-                        ✗ Здесь нет
+                    <button onClick={onEmpty} title={ui("Предмета здесь нет — убрать место и перестроить маршрут")}>
+                        {ui("✗ Здесь нет")}
                     </button>
                 )}
-                {target && <button onClick={onSkip}>Пропустить</button>}
-                {onStop && <button onClick={onStop}>Закончить</button>}
+                {target && <button onClick={onSkip}>{ui("Пропустить")}</button>}
+                {onStop && <button onClick={onStop}>{ui("Закончить")}</button>}
             </div>
                 </>
             )}
             <div className="hud-foot">
-                {age === undefined ? `Позиции ещё нет: нажми ${screenshotKey} в игре` : `позиция ${age} с назад${sim ? " · симулятор" : ""}`}
+                {age === undefined ? ui`Позиции ещё нет: нажми ${screenshotKey} в игре` : ui`позиция ${age} с назад${sim ? ui(" · симулятор") : ""}`}
             </div>
         </div>
     );
@@ -235,7 +236,7 @@ function Radar({ map, fix, steps, target, extract, color }: { map: GameMap; fix?
             {extract && (() => {
                 const p = place(extract.position);
                 return <g transform={`translate(${p.x * .96} ${p.y * .96}) scale(.72)`} stroke={exitInk}>
-                    <title>Выход</title>
+                    <title>{ui("Выход")}</title>
                     <path d={exitFrame} fill={exitBackground} strokeWidth={1.3} />
                     <path d={exitGlyph} fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
                 </g>;
@@ -246,7 +247,7 @@ function Radar({ map, fix, steps, target, extract, color }: { map: GameMap; fix?
                 return <circle key={s.stop.id} cx={p.x} cy={p.y} r={isT ? 5 : 3} fill={isT ? color : "none"} stroke={color} strokeWidth={1.5} opacity={p.clamped && !isT ? 0.5 : 1} />;
             })}
             <path d="M0 -7 L5 5 L0 2 L-5 5 Z" className="radar-me" />
-            <text y={R - 6} className="radar-scale">{RADAR_RANGE} м</text>
+            <text y={R - 6} className="radar-scale">{RADAR_RANGE} {ui("м")}</text>
         </svg>
     );
 }

@@ -1,3 +1,4 @@
+import { ui } from "../lib/i18n";
 import { drawExit } from "../lib/exitIcon";
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
@@ -310,7 +311,7 @@ export default function MiniMap({ display, mapKey, color, fix, points, guide, ex
         ctx.fillStyle = "rgba(217,212,191,0.75)";
         ctx.font = "600 10px 'Roboto Condensed', sans-serif";
         ctx.textAlign = "left";
-        ctx.fillText(`${radius} м`, size.w / 2 - R + 2, size.h / 2 + R - 2);
+        ctx.fillText(ui`${radius} м`, size.w / 2 - R + 2, size.h / 2 + R - 2);
     }, [base, size, fix, points, guide, extract, radius, color, mapAlpha, display, tilePath]);
 
     return <canvas ref={ref} className="minimap" style={{ width: "100%", height: "100%", display: "block" }} />;

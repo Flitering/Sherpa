@@ -1,3 +1,4 @@
+import { ui } from "../lib/i18n";
 import {useState} from "react";
 import {currentStep} from "../lib/campaign";
 import {newPlayer, type AppState} from "../lib/store";
@@ -21,48 +22,48 @@ export default function SquadShare({state,setState,bundle}:{state:AppState;setSt
     function apply(){
         if (!pending || pending.id===me.id) return;
         if (existing && !existing.sharedAt) {
-            notify("Совпадение с локальным профилем. Импорт отменён.");
+            notify(ui("Совпадение с локальным профилем. Импорт отменён."));
             preview(undefined);
             return;
         }
         const player={...(existing ?? newPlayer(pending.name,state.players.length)),...pending};
         setState({...state,players:existing ? state.players.map(p=>p.id===player.id?player:p) : [...state.players,player]});
         preview(undefined);
-        notify("Прогресс загружен · "+player.name);
+        notify(ui("Прогресс загружен · ")+player.name);
     }
     return <section className="squad-box">
-        <div className="panel-title">Обмен квестами <small>{state.mode==="regular"?"PvP":"PvE"}</small></div>
-        <p className="hint">Отправьте другу JSON профиля «{me.name}». В нём только ID, имя, уровень и прогресс квестов. Загружайте свежий файл после рейда.</p>
+        <div className="panel-title">{ui("Обмен квестами")} <small>{state.mode==="regular"?"PvP":"PvE"}</small></div>
+        <p className="hint">{ui("Отправьте другу JSON профиля «")}{me.name}{ui("». В нём только ID, имя, уровень и прогресс квестов. Загружайте свежий файл после рейда.")}</p>
         <div className="row">
-            <button onClick={download}>Скачать мой JSON</button>
-            <label className="button">Импорт друга
+            <button onClick={download}>{ui("Скачать мой JSON")}</button>
+            <label className="button">{ui("Импорт друга")}
                 <input type="file" hidden accept=".json" onChange={async e=>{
                     const file=e.target.files?.[0];
                     e.target.value="";
                     if(!file)return;
                     preview(undefined);notify("");
                     try {
-                        if(file.size>2000000)throw Error("Файл больше 2 МБ");
+                        if(file.size>2000000)throw Error(ui("Файл больше 2 МБ"));
                         preview(readFriend(await file.text(),state.mode,bundle.tasks,me.id));
-                    }catch(err){notify(err instanceof SyntaxError?"Не удалось прочитать JSON":(err as Error).message)}
+                    }catch(err){notify(err instanceof SyntaxError?ui("Не удалось прочитать JSON"):(err as Error).message)}
                 }}/>
             </label>
         </div>
         {message && <p role="status">{message}</p>}
         {pending && <div className="friend-preview">
-            <strong>{pending.name} · ур. {pending.level}</strong> · {Object.values(pending.tasks).filter(s=>s==="active").length} активных
-            <p>{new Date(pending.sharedAt).toLocaleString("ru-RU")}</p>
-            {existing && <p>Заменится только прогресс «{existing.name}», включая местные отметки.</p>}
-            {existing?.sharedAt && existing.sharedAt>pending.sharedAt && <p className="story-warning">Файл старее предыдущей загрузки.</p>}
-            <div className="row"><button onClick={apply}>{existing?"Обновить друга":"Добавить в группу"}</button>
-            <button onClick={()=>preview(undefined)}>Отмена</button></div>
+            <strong>{pending.name} {ui("· ур.")} {pending.level}</strong> · {Object.values(pending.tasks).filter(s=>s==="active").length} {ui("активных")}
+            <p>{new Date(pending.sharedAt).toLocaleString(document.documentElement.lang)}</p>
+            {existing && <p>{ui("Заменится только прогресс «")}{existing.name}{ui("», включая местные отметки.")}</p>}
+            {existing?.sharedAt && existing.sharedAt>pending.sharedAt && <p className="story-warning">{ui("Файл старее предыдущей загрузки.")}</p>}
+            <div className="row"><button onClick={apply}>{existing?ui("Обновить друга"):ui("Добавить в группу")}</button>
+            <button onClick={()=>preview(undefined)}>{ui("Отмена")}</button></div>
         </div>}
-        <div className="panel-title">Общие квесты · {common.length}</div>
-        {!common.length && <p className="hint">Здесь появятся задания, которые активны у вас и хотя бы у одного друга.</p>}
+        <div className="panel-title">{ui("Общие квесты ·")} {common.length}</div>
+        {!common.length && <p className="hint">{ui("Здесь появятся задания, которые активны у вас и хотя бы у одного друга.")}</p>}
         {common.map(({task,friends,common:steps})=><details key={task.id}>
             <summary>{task.name} · {friends.map(p=>p.name).join(", ")}</summary>
             {steps.map(o=><p key={o.id}>{o.text} <small>{friends.filter(p=>!p.objectivesDone[o.id] && (!task.chapter || currentStep(task,p)?.id===o.id)).map(p=>p.name).join(", ")}</small></p>)}
-            {!steps.length && <p>Нет общих незавершённых целей. Для сюжета выберите отслеживаемый шаг.</p>}
+            {!steps.length && <p>{ui("Нет общих незавершённых целей. Для сюжета выберите отслеживаемый шаг.")}</p>}
         </details>)}
     </section>
 }

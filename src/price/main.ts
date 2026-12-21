@@ -1,3 +1,4 @@
+import { isEnglish, ui } from "../lib/i18n";
 // Окно «цена по наведению». Невидимо, пока нечего показать: держит захват экрана и распознаватель.
 //
 // Основной процесс замечает, что курсор замер, и присылает точку. Здесь из кадра вырезается область
@@ -548,25 +549,25 @@ function render(item: MarketItem) {
     const trader = item.trader ? bundle?.traders[item.trader]?.name ?? "" : "";
     const slots = item.w * item.h;
     const needs = questNeeds(item.id);
-    const flea = item.noFlea ? `<span class="pc-dim">нельзя продать на барахолке</span>` : `${rub(item.lastLow ?? item.avg24)}`;
-    root.innerHTML = `
+    const flea = item.noFlea ? ui`<span class="pc-dim">нельзя продать на барахолке</span>` : `${rub(item.lastLow ?? item.avg24)}`;
+    root.innerHTML = ui`
       <div class="pc">
         <div class="pc-head">
           ${item.icon ? `<img src="${esc(item.icon)}" alt="">` : ""}
-          <div><b>${esc(item.name)}</b><span class="pc-dim">${esc(item.short)} · ${item.w}×${item.h}</span></div>
+          <div><b>${esc(isEnglish() && item.en ? item.en : item.name)}</b><span class="pc-dim">${esc(isEnglish() && item.enShort ? item.enShort : item.short)} · ${item.w}×${item.h}</span></div>
         </div>
         <div class="pc-row ${a.best === "flea" ? "best" : ""}"><span>Барахолка</span><b>${flea}</b></div>
-        ${a.fleaNet != null ? `<div class="pc-sub">выставить за ${rub(a.fleaPrice)} → чистыми ${rub(a.fleaNet)}</div>` : ""}
-        <div class="pc-row ${a.best === "trader" ? "best" : ""}"><span>${trader ? esc(trader) : "Торговцу"}</span><b>${rub(item.traderPrice)}</b></div>
+        ${a.fleaNet != null ? ui`<div class="pc-sub">выставить за ${rub(a.fleaPrice)} → чистыми ${rub(a.fleaNet)}</div>` : ""}
+        <div class="pc-row ${a.best === "trader" ? "best" : ""}"><span>${trader ? esc(trader) : ui("Торговцу")}</span><b>${rub(item.traderPrice)}</b></div>
         <div class="pc-row slot"><span>За клетку${slots > 1 ? ` (${slots})` : ""}</span><b>${rub(a.perSlot)}</b></div>
         ${needs
-            .map((n) => `<div class="pc-quest"><i style="background:${esc(n.color)}"></i>${esc(n.player)}: «${esc(n.quest)}» — ${n.count} шт.${n.fir ? " <span class='fir'>FIR</span>" : ""}</div>`)
+            .map((n) => ui`<div class="pc-quest"><i style="background:${esc(n.color)}"></i>${esc(n.player)}: «${esc(n.quest)}» — ${n.count} шт.${n.fir ? " <span class='fir'>FIR</span>" : ""}</div>`)
             .join("")}
       </div>`;
 }
 
 function renderMiss() {
-    root.innerHTML = `<div class="pc pc-miss">Предмет не распознан — наведи на него и подожди подсказку игры</div>`;
+    root.innerHTML = ui`<div class="pc pc-miss">Предмет не распознан — наведи на него и подожди подсказку игры</div>`;
 }
 
 // ---------------- обработка запроса ----------------
@@ -579,7 +580,7 @@ desktop!.price.onPreview(async () => {
         render(item);
         await new Promise((r) => requestAnimationFrame(() => r(null)));
         const card = root.firstElementChild as HTMLElement;
-        desktop!.price.result({ found: true, tooltip: false, width: Math.ceil(card.offsetWidth), height: Math.ceil(card.offsetHeight), name: item.name });
+        desktop!.price.result({ found: true, tooltip: false, width: Math.ceil(card.offsetWidth), height: Math.ceil(card.offsetHeight), name: isEnglish() && item.en ? item.en : item.name });
     } catch (e) {
         desktop!.price.result({ found: false, tooltip: false, width: 0, height: 0, error: String((e as Error)?.message ?? e) });
     }
@@ -720,7 +721,7 @@ desktop!.price.onScan(async (req: PriceScan) => {
         const tip = used
             ? { x: req.display.bounds.x + (area.x + used.x) / kx, y: req.display.bounds.y + (area.y + used.y) / ky, w: used.w / kx, h: used.h / ky }
             : null;
-        desktop!.price.result({ found: !!m, tooltip: !!box, width: Math.ceil(card.offsetWidth), height: Math.ceil(card.offsetHeight), tip, name: m?.item.name });
+        desktop!.price.result({ found: !!m, tooltip: !!box, width: Math.ceil(card.offsetWidth), height: Math.ceil(card.offsetHeight), tip, name: isEnglish() && m?.item.en ? m.item.en : m?.item.name });
     } catch (e) {
         desktop!.price.result({ found: false, tooltip: false, width: 0, height: 0, error: String((e as Error)?.message ?? e) });
     } finally {

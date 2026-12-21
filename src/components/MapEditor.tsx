@@ -1,3 +1,4 @@
+import { ui } from "../lib/i18n";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { colors, limit, line, pack, prefix, readEdits, renderPlan, unpack, valid, type Box, type Edit, type Kind } from "../lib/mapEdits";
@@ -61,7 +62,7 @@ export function MapEditor({ entry, title, close }: { entry: StyledEntry; title: 
     }, []);
 
     function change(next: Edit[]) {
-        if (next.length > limit) return setError("Достигнут предел в 500 правок на этаж");
+        if (next.length > limit) return setError(ui("Достигнут предел в 500 правок на этаж"));
         setHistory([...history.slice(0, index + 1), next]);
         step(index + 1);
     }
@@ -77,15 +78,15 @@ export function MapEditor({ entry, title, close }: { entry: StyledEntry; title: 
         try {
             if (edits.length) localStorage.setItem(prefix + file, pack(file, edits));
             else localStorage.removeItem(prefix + file);
-        } catch { return setError("Не удалось сохранить. Скачайте правки в JSON."); }
+        } catch { return setError(ui("Не удалось сохранить. Скачайте правки в JSON.")); }
         refreshPlans();
         close(true);
     }
     async function load(f: File) {
         try {
-            if (f.size > 128000) return setError("Слишком большой файл");
+            if (f.size > 128000) return setError(ui("Слишком большой файл"));
             change(unpack(await f.text(), file, box));
-        } catch (e) { setError(e instanceof SyntaxError ? "Неверный формат JSON" : String(e)); }
+        } catch (e) { setError(e instanceof SyntaxError ? ui("Неверный формат JSON") : String(e)); }
     }
 
     function point(x: number, y: number) {
@@ -124,12 +125,12 @@ export function MapEditor({ entry, title, close }: { entry: StyledEntry; title: 
         if (!finish) return setDraft(edit);
         setDraft(undefined);
         if (valid(edit, box)) change([...edits, edit]);
-        else setError("Проведите более длинную линию или выделите область внутри карты");
+        else setError(ui("Проведите более длинную линию или выделите область внутри карты"));
     }
 
     const exit = () => dirty ? setDiscard(true) : close(false);
     const remove = () => change(edits.filter((_,i) => i !== selected));
-    return createPortal(<dialog className="map-editor" ref={dialog} aria-label="Редактор карты"
+    return createPortal(<dialog className="map-editor" ref={dialog} aria-label={ui("Редактор карты")}
         onCancel={e => { e.preventDefault(); if (discard) setDiscard(false); else exit(); }}
         onKeyDown={e => {
             e.stopPropagation();
@@ -141,39 +142,39 @@ export function MapEditor({ entry, title, close }: { entry: StyledEntry; title: 
             else if ((e.code === "KeyY" || (e.code === "KeyZ" && e.shiftKey)) && history[index+1]) step(index+1);
         }}>
         <div className="me-head">
-            <div><small>SHERPA　 /　 РЕДАКТОР КАРТЫ</small><strong>{title}</strong></div>
-            <button disabled={!index} title="Ctrl+Z" onClick={() => step(index-1)}>↶ Отменить</button>
-            <button disabled={!history[index+1]} title="Ctrl+Y" onClick={() => step(index+1)}>↷ Повторить</button>
-            <button className="me-primary" onClick={save}>Сохранить</button>
-            <button onClick={exit}>Закрыть</button>
+            <div><small>{ui("SHERPA / РЕДАКТОР КАРТЫ")}</small><strong>{title}</strong></div>
+            <button disabled={!index} title="Ctrl+Z" onClick={() => step(index-1)}>{ui("↶ Отменить")}</button>
+            <button disabled={!history[index+1]} title="Ctrl+Y" onClick={() => step(index+1)}>{ui("↷ Повторить")}</button>
+            <button className="me-primary" onClick={save}>{ui("Сохранить")}</button>
+            <button onClick={exit}>{ui("Закрыть")}</button>
         </div>
         <div className="me-body">
             <aside>
-                <small>ИНСТРУМЕНТЫ</small>
+                <small>{ui("ИНСТРУМЕНТЫ")}</small>
                 {(Object.keys(tools) as Tool[]).map(t =>
                     <button key={t} aria-pressed={tool === t} onClick={() => { setTool(t); select(-1); setError(""); }}>
                         <svg width="19" height="19" viewBox="0 0 24 24"><path d={tools[t][2]} fill="none" stroke="currentColor" strokeWidth="1.6"/></svg>
-                        {tools[t][0]}
+                        {ui(tools[t][0])}
                     </button>)}
-                <p>{tools[tool][1]}</p>
+                <p>{ui(tools[tool][1])}</p>
                 {tool !== "pan" && line(tool) && <>
-                    <label>Ширина · {(width/10).toFixed(1)} м
+                    <label>{ui("Ширина ·")} {(width/10).toFixed(1)} {ui("м")}
                         <input type="range" min="8" max="50" value={width} onChange={e => setWidth(+e.target.value)}/>
                     </label>
-                    <label><input type="checkbox" checked={orthogonal} onChange={() => setOrthogonal(!orthogonal)}/> По осям · Shift</label>
+                    <label><input type="checkbox" checked={orthogonal} onChange={() => setOrthogonal(!orthogonal)}/> {ui("По осям · Shift")}</label>
                 </>}
-                {selected >= 0 && <button onClick={remove}>Удалить правку</button>}
+                {selected >= 0 && <button onClick={remove}>{ui("Удалить правку")}</button>}
                 <div className="me-files">
-                    <small>ПРАВКИ · {edits.length}</small>
+                    <small>{ui("ПРАВКИ ·")} {edits.length}</small>
                     <input ref={picker} hidden type="file" accept=".json" onChange={e => {
                         const f = e.target.files?.[0];
                         e.target.value = "";
                         if (f) void load(f);
                     }}/>
-                    <button onClick={() => picker.current?.click()}>Загрузить JSON</button>
-                    <button onClick={() => download(file+".json",pack(file,edits),"application/json")}>Скачать JSON</button>
-                    <button onClick={() => download(file+".svg",decodeURIComponent(renderPlan(entry.plan!,edits).split(",")[1]),"image/svg+xml")}>Скачать SVG</button>
-                    <button disabled={!edits.length} onClick={() => change([])}>Вернуть оригинал</button>
+                    <button onClick={() => picker.current?.click()}>{ui("Загрузить JSON")}</button>
+                    <button onClick={() => download(file+".json",pack(file,edits),"application/json")}>{ui("Скачать JSON")}</button>
+                    <button onClick={() => download(file+".svg",decodeURIComponent(renderPlan(entry.plan!,edits).split(",")[1]),"image/svg+xml")}>{ui("Скачать SVG")}</button>
+                    <button disabled={!edits.length} onClick={() => change([])}>{ui("Вернуть оригинал")}</button>
                 </div>
             </aside>
             <div className="me-stage">
@@ -187,18 +188,18 @@ export function MapEditor({ entry, title, close }: { entry: StyledEntry; title: 
                 </svg>
                 <div className="me-zoom">
                     <button onClick={() => zoom(1.4)}>−</button>
-                    <button title="Весь этаж" onClick={() => setView(fit)}>{Math.round(100*fit[2]/view[2])}%</button>
+                    <button title={ui("Весь этаж")} onClick={() => setView(fit)}>{Math.round(100*fit[2]/view[2])}%</button>
                     <button onClick={() => zoom(1/1.4)}>+</button>
                 </div>
-                {discard && <div className="me-alert">Закрыть без сохранения?
-                    <button onClick={() => setDiscard(false)}>Остаться</button>
-                    <button onClick={() => close(false)}>Закрыть без сохранения</button>
+                {discard && <div className="me-alert">{ui("Закрыть без сохранения?")}
+                    <button onClick={() => setDiscard(false)}>{ui("Остаться")}</button>
+                    <button onClick={() => close(false)}>{ui("Закрыть без сохранения")}</button>
                 </div>}
             </div>
         </div>
         <div className="me-status" role="status">
-            <span>{error || (dirty ? "Есть несохранённые правки" : "Локальная схема")}</span>
-            Колесо для масштаба · Зажмите колесо для перемещения
+            <span>{error || (dirty ? ui("Есть несохранённые правки") : ui("Локальная схема"))}</span>
+            {ui("Колесо для масштаба · Зажмите колесо для перемещения")}
         </div>
     </dialog>, document.body);
 }

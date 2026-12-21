@@ -219,4 +219,5 @@ const RU: Record<string, string> = {
     Convoy: "Конвой",
 };
 
-export const labelRu = (text: string) => RU[text] ?? text;
+import { isEnglish, ui } from "./i18n";
+export const labelRu = (text: string) => isEnglish() ? ui(text) : RU[text] ?? text;

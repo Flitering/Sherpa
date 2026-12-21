@@ -1,3 +1,4 @@
+import { ui } from "../lib/i18n";
 import { useEffect, useState } from "react";
 import { desktop, type AppPrefs, type Hotkey, type HotkeyId, type PriceState, type UpdateState } from "../lib/desktop";
 import TermsModal from "./TermsModal";
@@ -62,7 +63,7 @@ export function HotkeysEditor() {
             const acc = acceleratorOf(e);
             if (!acc) return; // пока нажаты только модификаторы
             if (!acc.includes("+") && !/^F\d+$/.test(acc)) {
-                setErr("Нужен модификатор (Ctrl, Alt, Shift) — одиночные клавиши нужны в игре. Без него можно только F1–F24.");
+                setErr(ui("Нужен модификатор (Ctrl, Alt, Shift) — одиночные клавиши нужны в игре. Без него можно только F1–F24."));
                 return;
             }
             setRec(null);
@@ -102,29 +103,29 @@ export function HotkeysEditor() {
                 <tbody>
                     {list.map((h) => (
                         <tr key={h.id}>
-                            <td>{rec === h.id ? <kbd className="rec">нажми сочетание…</kbd> : <kbd>{h.accelerator || "выкл."}</kbd>}</td>
+                            <td>{rec === h.id ? <kbd className="rec">{ui("нажми сочетание…")}</kbd> : <kbd>{h.accelerator || ui("выкл.")}</kbd>}</td>
                             <td>
-                                {HOTKEY_LABELS[h.id]}
-                                {h.busy && <span className="warn"> — занято другой программой</span>}
+                                {ui(HOTKEY_LABELS[h.id])}
+                                {h.busy && <span className="warn"> {ui("— занято другой программой")}</span>}
                             </td>
                             <td className="hk-act">
                                 {rec === h.id ? (
                                     <button className="link" onClick={() => (setRec(null), desktop!.hotkeys.pause(false))}>
-                                        отмена
+                                        {ui("отмена")}
                                     </button>
                                 ) : (
                                     <>
                                         <button className="link" disabled={!!rec} onClick={() => start(h.id)}>
-                                            изменить
+                                            {ui("изменить")}
                                         </button>
                                         {h.accelerator !== h.default && (
-                                            <button className="link" disabled={!!rec} onClick={() => set(h.id, null)} title={`Вернуть ${h.default}`}>
-                                                сбросить
+                                            <button className="link" disabled={!!rec} onClick={() => set(h.id, null)} title={ui`Вернуть ${h.default}`}>
+                                                {ui("сбросить")}
                                             </button>
                                         )}
                                         {h.accelerator && (
                                             <button className="link" disabled={!!rec} onClick={() => set(h.id, "")}>
-                                                выключить
+                                                {ui("выключить")}
                                             </button>
                                         )}
                                     </>
@@ -134,10 +135,10 @@ export function HotkeysEditor() {
                     ))}
                 </tbody>
             </table>
-            {rec && <p className="hint">Нажми новое сочетание. Esc — отмена.</p>}
+            {rec && <p className="hint">{ui("Нажми новое сочетание. Esc — отмена.")}</p>}
             {err && <p className="hint warn">{err}</p>}
             {list.some((h) => h.busy) && (
-                <p className="hint warn">Часть сочетаний заняла другая программа (оверлей видеокарты, Discord и т. п.) — эти нажатия уходят в игру. Назначь другое сочетание.</p>
+                <p className="hint warn">{ui("Часть сочетаний заняла другая программа (оверлей видеокарты, Discord и т. п.) — эти нажатия уходят в игру. Назначь другое сочетание.")}</p>
             )}
         </>
     );
@@ -165,10 +166,10 @@ export function UpdateBadge() {
     const [s, act] = useUpdate();
     if (!s || !["available", "downloading", "ready"].includes(s.status)) return null;
     return (
-        <button className={"upd-badge " + s.status} onClick={act} disabled={s.status === "downloading"} title="Обновление Sherpa">
-            {s.status === "available" && <>⬇ Обновление {s.version}</>}
+        <button className={"upd-badge " + s.status} onClick={act} disabled={s.status === "downloading"} title={ui("Обновление Sherpa")}>
+            {s.status === "available" && <>{ui("⬇ Обновление")} {s.version}</>}
             {s.status === "downloading" && <>⏳ {s.progress ?? 0}%</>}
-            {s.status === "ready" && <>⟳ Перезапустить и обновить</>}
+            {s.status === "ready" && <>{ui("⟳ Перезапустить и обновить")}</>}
         </button>
     );
 }
@@ -197,33 +198,32 @@ export function AppPanel() {
     return (
         <>
             <div className="panel-title">
-                <span>Приложение</span>
-                <small>версия {s.current}</small>
+                <span>{ui("Приложение")}</span>
+                <small>{ui("версия")} {s.current}</small>
             </div>
             <div className="row">
                 <button className={s.status === "available" || s.status === "ready" ? "primary" : ""} onClick={act} disabled={s.status === "checking" || s.status === "downloading" || s.status === "disabled"}>
-                    {s.status === "available" ? `⬇ Скачать ${s.version}` : s.status === "ready" ? "⟳ Перезапустить и обновить" : s.status === "downloading" ? `⏳ ${s.progress ?? 0}%` : "Проверить обновления"}
+                    {s.status === "available" ? ui`⬇ Скачать ${s.version}` : s.status === "ready" ? ui("⟳ Перезапустить и обновить") : s.status === "downloading" ? `⏳ ${s.progress ?? 0}%` : ui("Проверить обновления")}
                 </button>
                 <span className="hint">
-                    {UPDATE_TEXT[s.status]}
+                    {ui(UPDATE_TEXT[s.status])}
                     {s.error ? ` (${s.error})` : ""}
                 </span>
             </div>
-            <p className="hint">Скачиваются только изменившиеся части, приложение ставится в ту же папку, настройки и прогресс сохраняются.</p>
+            <p className="hint">{ui("Скачиваются только изменившиеся части, приложение ставится в ту же папку, настройки и прогресс сохраняются.")}</p>
             {prefs && (
                 <label className="check">
-                    <input type="checkbox" checked={prefs.closeToTray} onChange={async (e) => setPrefs(await desktop!.app.setPrefs({ closeToTray: e.target.checked }))} /> Крестик сворачивает в трей
-                    (Sherpa продолжает ловить рейды и цены)
+                    <input type="checkbox" checked={prefs.closeToTray} onChange={async (e) => setPrefs(await desktop!.app.setPrefs({ closeToTray: e.target.checked }))} /> {ui("Крестик сворачивает в трей (Sherpa продолжает ловить рейды и цены)")}
                 </label>
             )}
             {dir && (
                 <p className="hint">
-                    Прогресс и настройки хранятся в <code>{dir}</code> (плюс копии за 7 дней в папке backups). Обновление и переустановка их не удаляют.
+                    {ui("Прогресс и настройки хранятся в")} <code>{dir}</code> {ui("(плюс копии за 7 дней в папке backups). Обновление и переустановка их не удаляют.")}
                 </p>
             )}
             <div className="row">
-                {dir && <button onClick={() => desktop!.app.showFolder(dir)}>Открыть папку данных</button>}
-                <button onClick={() => setTerms(true)}>Условия использования</button>
+                {dir && <button onClick={() => desktop!.app.showFolder(dir)}>{ui("Открыть папку данных")}</button>}
+                <button onClick={() => setTerms(true)}>{ui("Условия использования")}</button>
             </div>
             {terms && <TermsModal onClose={() => setTerms(false)} />}
         </>
@@ -243,47 +243,42 @@ export function PricePanel() {
     return (
         <>
             <div className="panel-title">
-                <span>Цена по наведению</span>
-                <small>{s.enabled ? (s.onlyWithGame && !s.gameRunning ? "ждёт запуска игры" : "работает") : "выключено"}</small>
+                <span>{ui("Цена по наведению")}</span>
+                <small>{s.enabled ? (s.onlyWithGame && !s.gameRunning ? ui("ждёт запуска игры") : ui("работает")) : ui("выключено")}</small>
             </div>
             <p className="hint">
-                Наведи курсор на предмет в схроне или в рейде и подожди подсказку игры с названием — рядом появится карточка: цена на барахолке и у торговца, за
-                клетку, что выгоднее, и для каких активных квестов он нужен. Sherpa читает название с экрана так же, как его видит запись экрана (OBS, Discord), и
-                сверяет картинку предмета в клетке с картинками tarkov.dev (их скачивает один раз); в игру ничего не встраивается и не нажимается.
+                {ui("Наведи курсор на предмет в схроне или в рейде и подожди подсказку игры с названием — рядом появится карточка: цена на барахолке и у торговца, за клетку, что выгоднее, и для каких активных квестов он нужен. Sherpa читает название с экрана так же, как его видит запись экрана (OBS, Discord), и сверяет картинку предмета в клетке с картинками tarkov.dev (их скачивает один раз); в игру ничего не встраивается и не нажимается.")}
             </p>
             <label className="check">
-                <input type="checkbox" checked={s.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> Включить
+                <input type="checkbox" checked={s.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> {ui("Включить")}
             </label>
             <label className="check">
-                <input type="checkbox" checked={s.auto} disabled={!s.enabled} onChange={(e) => set({ auto: e.target.checked })} /> Сама при наведении (иначе — по{" "}
-                <kbd>{scanKey?.accelerator || "горячей клавише"}</kbd>)
+                <input type="checkbox" checked={s.auto} disabled={!s.enabled} onChange={(e) => set({ auto: e.target.checked })} /> {ui("Сама при наведении (иначе — по")}{" "}
+                <kbd>{scanKey?.accelerator || ui("горячей клавише")}</kbd>)
             </label>
             {scanKey?.busy && (
                 <p className="hint warn">
-                    <kbd>{scanKey.accelerator}</kbd> занято другой программой (оверлей видеокарты, Discord и т. п.) — нажатия уходят в игру. Назначь другое
-                    сочетание на вкладке «Навигатор».
+                    <kbd>{scanKey.accelerator}</kbd> {ui("занято другой программой (оверлей видеокарты, Discord и т. п.) — нажатия уходят в игру. Назначь другое сочетание на вкладке «Навигатор».")}
                 </p>
             )}
             <label className="check">
-                <input type="checkbox" checked={s.onlyWithGame} disabled={!s.enabled} onChange={(e) => set({ onlyWithGame: e.target.checked })} /> Только пока
-                запущена игра
+                <input type="checkbox" checked={s.onlyWithGame} disabled={!s.enabled} onChange={(e) => set({ onlyWithGame: e.target.checked })} /> {ui("Только пока запущена игра")}
             </label>
             <label className="check">
-                <input type="checkbox" checked={s.debug} disabled={!s.enabled} onChange={(e) => set({ debug: e.target.checked })} /> Сохранять кадры распознавания
-                (если ошибается — пришли их мне)
+                <input type="checkbox" checked={s.debug} disabled={!s.enabled} onChange={(e) => set({ debug: e.target.checked })} /> {ui("Сохранять кадры распознавания (если ошибается — пришли их мне)")}
             </label>
             {s.debug && (
                 <div className="row">
-                    <button onClick={() => desktop!.price.openDebug()}>Открыть папку кадров</button>
+                    <button onClick={() => desktop!.price.openDebug()}>{ui("Открыть папку кадров")}</button>
                 </div>
             )}
             <div className="row">
-                <button onClick={() => desktop!.price.showTest()} title="Карточка появится посреди экрана на 5 секунд — переключись в игру и проверь, что её видно">
-                    Показать пробную карточку
+                <button onClick={() => desktop!.price.showTest()} title={ui("Карточка появится посреди экрана на 5 секунд — переключись в игру и проверь, что её видно")}>
+                    {ui("Показать пробную карточку")}
                 </button>
             </div>
-            {s.last && <div className="fix">Последний предмет: {s.last}</div>}
-            <p className="hint">Игра должна быть в режиме «Оконный без рамки». Работает и с русской, и с английской версией игры.</p>
+            {s.last && <div className="fix">{ui("Последний предмет:")} {s.last}</div>}
+            <p className="hint">{ui("Игра должна быть в режиме «Оконный без рамки». Работает и с русской, и с английской версией игры.")}</p>
         </>
     );
 }

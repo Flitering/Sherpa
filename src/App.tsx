@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+import { ui, currentLanguage, subscribeLanguage, pointName } from "./lib/i18n";
 import { automatic, exitNote, ordinary } from "./lib/exits";
 import { onLevel } from "./lib/crs";
 import { calibrateDecks } from "./lib/passages";
@@ -70,6 +72,7 @@ function beep() {
 }
 
 export default function App() {
+    const language = useSyncExternalStore(subscribeLanguage, currentLanguage);
     const [state, setState] = usePersistentState();
     const [original, setBundle] = useState<Bundle | null>(null);
     const [changes, setChanges] = useSticky<Corrections>("story.positions", {});
@@ -140,7 +143,7 @@ export default function App() {
 
     useEffect(() => {
         let current = true;
-        setBundle(null);
+        setBundle(previous => previous?.mode === state.mode ? previous : null);
         setError(null);
         loadBundle(state.mode)
             .then((data) => {
@@ -152,7 +155,7 @@ export default function App() {
                 if (current) setError(e.message);
             });
         return () => { current = false; };
-    }, [state.mode]);
+    }, [state.mode, language]);
 
     const gameMap = bundle?.maps.find((m) => m.key === state.mapKey) ?? bundle?.maps[0];
     const mapKey = gameMap?.key ?? "";
@@ -230,7 +233,7 @@ export default function App() {
         let cancelled = false;
         refineRaids(svc, gameMap, rawPlan, raidSettings, extractOverride[mapKey], allowedExtracts)
             .then((raids) => !cancelled && setRefined({ from: rawPlan, raids }))
-            .catch((e) => console.warn("Не удалось уточнить пути:", e));
+            .catch((e) => console.warn(ui("Не удалось уточнить пути:"), e));
         return () => {
             cancelled = true;
         };
@@ -362,7 +365,7 @@ export default function App() {
         const step = stopId ? session?.raid.steps.find((s) => s.stop.id === stopId) : undefined;
         const ids = (step ? step.stop.players : state.players.filter((p) => p.tasks[task.id] === "active")).map((p) => p.id);
         if (!ids.length) return;
-        hist.open(`${done ? "цель выполнена" : "снята отметка"} · ${task.name}`, raidSnap());
+        hist.open(`${done ? ui("цель выполнена") : ui("снята отметка")} · ${task.name}`, raidSnap());
         setObjective(ids, objectiveId, done);
     };
     const doneStop = (stopId: string) => {
@@ -373,7 +376,7 @@ export default function App() {
     const skipStop = (stopId: string) => {
         const step = session?.raid.steps.find((s) => s.stop.id === stopId);
         if (!step) return;
-        hist.open(`цель пропущена · ${step.stop.task.name}`, raidSnap());
+        hist.open(ui`цель пропущена · ${step.stop.task.name}`, raidSnap());
         setSession((s) => (s ? { ...s, skipped: [...s.skipped, stopId] } : s));
     };
 
@@ -401,7 +404,7 @@ export default function App() {
         const spot = point ?? target?.point;
         if (!id || !spot || !session) return;
         const name = session.raid.steps.find((st) => st.stop.id === id)?.stop.task.name;
-        hist.open(`место пусто${name ? ` · ${name}` : ""}`, raidSnap());
+        hist.open(ui`место пусто${name ? ` · ${name}` : ""}`, raidSnap());
         const from = fix && fix.mapKey === mapKey ? fix.position : undefined;
         setSession((s) => {
             if (!s) return s;
@@ -449,7 +452,7 @@ export default function App() {
         simEatRef.current(next.pos);
         if (next.done) {
             setSimOn(false);
-            setSimView({ trail: next.trail, text: `${simText(next)} — прогон остановлен` });
+            setSimView({ trail: next.trail, text: ui`${simText(next)} — прогон остановлен` });
         }
     };
 
@@ -463,7 +466,7 @@ export default function App() {
             // в ручном режиме идти не по чему — ставим игрока в центр карты, дальше он сам куда захочет
             (simCfg.mode === "manual" ? { x: (b[0][0] + b[1][0]) / 2, y: 0, z: (b[0][1] + b[1][1]) / 2 } : undefined);
         if (!from) {
-            setRaidNote("Симулятору негде идти: на этой карте нет маршрута и нет позиции игрока.");
+            setRaidNote(ui("Симулятору негде идти: на этой карте нет маршрута и нет позиции игрока."));
             return;
         }
         const at = Date.now();
@@ -488,10 +491,10 @@ export default function App() {
         setSimOn(running);
         noteRoute(
             simCfg.mode === "manual"
-                ? "Симулятор в ручном режиме: позицию ставь кликом по карте или перетаскиванием маркера"
+                ? ui("Симулятор в ручном режиме: позицию ставь кликом по карте или перетаскиванием маркера")
                 : running
-                  ? "Симулятор движения: настоящие скриншоты пока игнорируются, позиция рисуется сама"
-                  : "Симулятор сразу на паузе: шаг кнопкой «▸ Шаг» или позиция кликом по карте",
+                  ? ui("Симулятор движения: настоящие скриншоты пока игнорируются, позиция рисуется сама")
+                  : ui("Симулятор сразу на паузе: шаг кнопкой «▸ Шаг» или позиция кликом по карте"),
         );
     };
     /** Пауза оставляет позицию и траекторию: можно шагать вручную или продолжить. */
@@ -537,15 +540,15 @@ export default function App() {
     const offerNote = !raidActive
         ? undefined
         : spawnHere
-          ? `${anchor?.startHere ? "Маршрут от твоей позиции" : "Маршрут от точки спавна"} · ${exitsHere ? `выходы: ${exitsHere.names.join(", ") || "требуют проверки"}` : "дважды нажми O и сделай скриншот, чтобы подтвердить выходы"}`
-          : `Сделай скриншот (${screenshotKey}) сразу после спавна — построю маршрут от точки спавна. Если перед этим дважды нажать O, учту только открытые тебе выходы.`;
+          ? `${anchor?.startHere ? ui("Маршрут от твоей позиции") : ui("Маршрут от точки спавна")} · ${exitsHere ? ui`выходы: ${exitsHere.names.join(", ") || ui("требуют проверки")}` : ui("дважды нажми O и сделай скриншот, чтобы подтвердить выходы")}`
+          : ui`Сделай скриншот (${screenshotKey}) сразу после спавна — построю маршрут от точки спавна. Если перед этим дважды нажать O, учту только открытые тебе выходы.`;
     const offerDefault = spawnHere ? 0 : sel ?? plan.raids.find((r) => r.best)?.index ?? 0;
     const showRaidPrompt = !session && raidActive && raidStartLog !== promptedRaid;
     useEffect(() => {
         if (!showRaidPrompt) return;
         beep();
         if (typeof Notification !== "undefined" && Notification.permission === "granted" && document.hidden) {
-            const n = new Notification("Sherpa: рейд начался", { body: `${gameMap?.name ?? "Карта"} — открыть навигатор?`, tag: "sherpa-raid" });
+            const n = new Notification(ui("Sherpa: рейд начался"), { body: ui`${gameMap?.name ?? ui("Карта")} — открыть навигатор?`, tag: "sherpa-raid" });
             n.onclick = () => {
                 window.focus();
                 n.close();
@@ -558,7 +561,7 @@ export default function App() {
         const end = logState?.raidEnd;
         if (!session || !end || end < session.startedAt) return;
         const done = session.raid.steps.filter(isDone).length;
-        setRaidNote(`Рейд завершён: выполнено ${done} из ${session.raid.steps.length} целей.`);
+        setRaidNote(ui`Рейд завершён: выполнено ${done} из ${session.raid.steps.length} целей.`);
         setSession(undefined);
         hist.clear();
         pip?.close();
@@ -577,8 +580,8 @@ export default function App() {
     const applyDesktopPaths = useCallback((p: { screenshots: string | null; logs: string | null }) => {
         setHandles({ shots: p.screenshots ? desktopDir(p.screenshots) : undefined, logs: p.logs ? desktopDir(p.logs) : undefined });
         setLinks({
-            shots: p.screenshots ? { status: "on", name: p.screenshots } : { status: "off", error: "Папка не найдена — сделай скриншот в игре или выбери папку вручную" },
-            logs: p.logs ? { status: "on", name: p.logs } : { status: "off", error: "Игра не найдена — выбери папку Logs вручную" },
+            shots: p.screenshots ? { status: "on", name: p.screenshots } : { status: "off", error: ui("Папка не найдена — сделай скриншот в игре или выбери папку вручную") },
+            logs: p.logs ? { status: "on", name: p.logs } : { status: "off", error: ui("Игра не найдена — выбери папку Logs вручную") },
         });
     }, []);
     useEffect(() => {
@@ -647,7 +650,7 @@ export default function App() {
             const names = await readExtractsFromShot(blob, map);
             if (!names) return;
             setExitsNote({ raid, mapKey: map.key, names });
-        })().catch((e) => console.warn("Выходы со скриншота:", e));
+        })().catch((e) => console.warn(ui("Выходы со скриншота:"), e));
     };
 
     useEffect(() => {
@@ -676,7 +679,7 @@ export default function App() {
     const [syncNote, setSyncNote] = useState<string>();
     const [historyProgress, setHistoryProgress] = useState<string>();
     const describeSync = (s: SyncSummary) =>
-        [s.started && `взято ${s.started}`, s.finished && `выполнено ${s.finished}`, s.failed && `провалено ${s.failed}`, s.inferred && `по цепочкам +${s.inferred}`]
+        [s.started && ui`взято ${s.started}`, s.finished && ui`выполнено ${s.finished}`, s.failed && ui`провалено ${s.failed}`, s.inferred && ui`по цепочкам +${s.inferred}`]
             .filter(Boolean)
             .join(", ");
     const applyEvents = useCallback(
@@ -688,7 +691,7 @@ export default function App() {
                 const r = applyTaskEvents(bundle, me, events, st.mode, since);
                 const total = r.summary.started + r.summary.finished + r.summary.failed + r.summary.inferred;
                 if (!total && r.last === since) return st;
-                if (total) setSyncNote(`${me.name}: ${describeSync(r.summary)} (${new Date().toLocaleTimeString("ru-RU")})`);
+                if (total) setSyncNote(`${me.name}: ${describeSync(r.summary)} (${new Date().toLocaleTimeString(document.documentElement.lang)})`);
                 return { ...st, players: st.players.map((p) => (p.id === me.id ? r.player : p)), logSync: { ...st.logSync, [st.mode]: r.last } };
             });
         },
@@ -702,16 +705,16 @@ export default function App() {
         const h = handles.logs;
         if (!h) return;
         try {
-            const events = await scanTaskHistory(h, (d, t) => setHistoryProgress(`читаю логи: ${d} из ${t}`));
+            const events = await scanTaskHistory(h, (d, t) => setHistoryProgress(ui`читаю логи: ${d} из ${t}`));
             setHistoryProgress(undefined);
             if (!events.length) {
-                setSyncNote("В логах не нашлось событий квестов.");
+                setSyncNote(ui("В логах не нашлось событий квестов."));
                 return;
             }
             applyEvents(events, true);
         } catch (e) {
             setHistoryProgress(undefined);
-            setSyncNote("Ошибка чтения логов: " + (e as Error).message);
+            setSyncNote(ui("Ошибка чтения логов: ") + (e as Error).message);
         }
     };
     const applyScanned = (playerId: string, ids: string[]) => {
@@ -719,7 +722,7 @@ export default function App() {
         if (!bundle || !p) return "";
         const r = applyActiveList(bundle, p, ids);
         setState((st) => ({ ...st, players: st.players.map((x) => (x.id === playerId ? r.player : x)) }));
-        return `${p.name}: активных ${ids.length} (новых ${r.added}), выполнено по цепочкам +${r.inferred}`;
+        return ui`${p.name}: активных ${ids.length} (новых ${r.added}), выполнено по цепочкам +${r.inferred}`;
     };
 
     // режим PvP/PvE — по логам
@@ -752,7 +755,7 @@ export default function App() {
         }
         if (!w) w = window.open("", "sherpa-hud", "popup,width=340,height=640");
         if (!w) {
-            alert("Браузер заблокировал окно. Разреши всплывающие окна для этого сайта.");
+            alert(ui("Браузер заблокировал окно. Разреши всплывающие окна для этого сайта."));
             return;
         }
         w.document.head.innerHTML = "";
@@ -770,7 +773,7 @@ export default function App() {
                 }
             }
         }
-        w.document.title = "Sherpa · навигатор";
+        w.document.title = ui("Sherpa · навигатор");
         w.document.body.className = "pip";
         w.addEventListener("pagehide", () => setPip(null));
         setPip(w);
@@ -893,10 +896,10 @@ export default function App() {
         const nearName = jump ? now.steps[jump.index]?.stop.task.name : undefined;
         noteRoute(
             nearName
-                ? `Ты у места цели «${nearName}» — план пересчитан от этой точки`
+                ? ui`Ты у места цели «${nearName}» — план пересчитан от этой точки`
                 : cmp.savedM >= 1
-                  ? `Маршрут перестроен под твою позицию: стало короче на ~${Math.round(cmp.savedM)} м (по прямой)`
-                  : "Маршрут перестроен под твою позицию: из неё целей влезает больше",
+                  ? ui`Маршрут перестроен под твою позицию: стало короче на ~${Math.round(cmp.savedM)} м (по прямой)`
+                  : ui("Маршрут перестроен под твою позицию: из неё целей влезает больше"),
         );
     }, [session, gameMap, spawnHere, anchor, visibleFix, raidStartLog, planAnchor, stops, raidSettings, extractOverride, mapKey, allowedExtracts, setPlanAnchor]);
 
@@ -925,8 +928,8 @@ export default function App() {
         setSession((s) => (s && s.startedAt === key ? { ...s, raid: r.raid } : s));
         noteRoute(
             r.switchedTo
-                ? `Активная цель — «${r.switchedTo}»: ведём к месту, рядом с которым ты встал${r.savedM >= 1 ? `, и маршрут от него ближе на ~${Math.round(r.savedM)} м` : ""}`
-                : `Остаток маршрута перестроен от твоей позиции: стало короче на ~${Math.round(r.savedM)} м (по прямой)`,
+                ? ui`Активная цель — «${r.switchedTo}»: ведём к месту, рядом с которым ты встал${r.savedM >= 1 ? ui`, и маршрут от него ближе на ~${Math.round(r.savedM)} м` : ""}`
+                : ui`Остаток маршрута перестроен от твоей позиции: стало короче на ~${Math.round(r.savedM)} м (по прямой)`,
         );
     }, [session, visibleFix, isDone, raidSettings, logState?.raidStart]);
 
@@ -1128,7 +1131,7 @@ export default function App() {
             <header className={"topbar" + (desktop ? " desktop" : "")}>
                 <div className="brand">
                     <span className="logo">SHERPA</span>
-                    <span className="sub">квестовый проводник</span>
+                    <span className="sub">{ui("квестовый проводник")}</span>
                 </div>
                 <div className="seg mode">
                     {(["regular", "pve"] as GameMode[]).map((m) => (
@@ -1147,13 +1150,13 @@ export default function App() {
                 <div className="conn">
                     {(["shots", "logs"] as Which[]).map((w) => {
                         const l = links[w];
-                        const label = w === "shots" ? "Скриншоты" : "Логи";
+                        const label = w === "shots" ? ui("Скриншоты") : ui("Логи");
                         const hint =
                             l.status === "on"
-                                ? `${label}: подключено`
+                                ? ui`${label}: подключено`
                                 : l.status === "need-permission"
-                                  ? `${label}: браузер снова просит разрешение — нажми`
-                                  : `${label}: не настроено — открыть мастер`;
+                                  ? ui`${label}: браузер снова просит разрешение — нажми`
+                                  : ui`${label}: не настроено — открыть мастер`;
                         return (
                             <button
                                 key={w}
@@ -1163,21 +1166,21 @@ export default function App() {
                             >
                                 <span className="led" />
                                 {label}
-                                {l.status === "need-permission" && <small> · разрешить</small>}
+                                {l.status === "need-permission" && <small> {ui("· разрешить")}</small>}
                             </button>
                         );
                     })}
-                    {session && <span className="conn-chip on raid">● в рейде</span>}
+                    {session && <span className="conn-chip on raid">{ui("● в рейде")}</span>}
                 </div>
                 <UpdateBadge />
-                <button className="setup-btn" onClick={() => setShowSetup(true)} title="Первая настройка: папки игры, виджет, группа">
-                    Мастер настройки
+                <button className="setup-btn" onClick={() => setShowSetup(true)} title={ui("Первая настройка: папки игры, виджет, группа")}>
+                    {ui("Мастер настройки")}
                 </button>
                 <WindowControls />
             </header>
 
             {error && <div className="fatal">{error}</div>}
-            {!bundle && !error && <div className="fatal">Загрузка данных…</div>}
+            {!bundle && !error && <div className="fatal">{ui("Загрузка данных…")}</div>}
 
             {bundle && gameMap && gear && (
                 <div className="shell">
@@ -1218,10 +1221,10 @@ export default function App() {
                             onPlace={simView ? placeSim : undefined}
                         />
                         <div className="map-toggles">
-                            <label className="check"><input type="checkbox" checked={showLabels} onChange={(e) => setShowLabels(e.target.checked)} /> районы</label>
-                            <label className="check"><input type="checkbox" checked={showExtracts} onChange={(e) => setShowExtracts(e.target.checked)} /> выходы</label>
-                            <label className="check"><input type="checkbox" checked={showOther} onChange={(e) => setShowOther(e.target.checked)} /> невзятые квесты</label>
-                            <label className="check"><input type="checkbox" checked={showHazards} onChange={(e) => setShowHazards(e.target.checked)} /> опасности</label>
+                            <label className="check"><input type="checkbox" checked={showLabels} onChange={(e) => setShowLabels(e.target.checked)} /> {ui("районы")}</label>
+                            <label className="check"><input type="checkbox" checked={showExtracts} onChange={(e) => setShowExtracts(e.target.checked)} /> {ui("выходы")}</label>
+                            <label className="check"><input type="checkbox" checked={showOther} onChange={(e) => setShowOther(e.target.checked)} /> {ui("невзятые квесты")}</label>
+                            <label className="check"><input type="checkbox" checked={showHazards} onChange={(e) => setShowHazards(e.target.checked)} /> {ui("опасности")}</label>
                         </div>
                         {hud && !pip && !(desktop && ovState.open) && (
                             <div className="hud-float" style={hudPos ? { left: hudPos.x, top: hudPos.y, right: "auto", bottom: "auto" } : undefined}>
@@ -1247,7 +1250,7 @@ export default function App() {
                         )}
                         {raidNote && (
                             <div className="raid-prompt done" onClick={() => setRaidNote(undefined)}>
-                                {raidNote} <span className="muted">(нажми, чтобы скрыть)</span>
+                                {raidNote} <span className="muted">{ui("(нажми, чтобы скрыть)")}</span>
                             </div>
                         )}
                     </main>
@@ -1255,14 +1258,14 @@ export default function App() {
                         <div className="tabs">
                             {(
                                 [
-                                    ["inraid", session ? "● В рейде" : "В рейде"],
-                                    ["quests", "Квесты"],
-                                    ["story", "Сюжет"],
-                                    ["raids", `Рейды${plan.raids.length ? ` ${plan.raids.length}` : ""}`],
-                                    ["loadout", "Снаряжение"],
-                                    ["market", "Барахолка"],
-                                    ["nav", session ? "● Навигатор" : "Навигатор"],
-                                    ["players", "Группа"],
+                                    ["inraid", session ? ui("● В рейде") : ui("В рейде")],
+                                    ["quests", ui("Квесты")],
+                                    ["story", ui("Сюжет")],
+                                    ["raids", ui`Рейды${plan.raids.length ? ` ${plan.raids.length}` : ""}`],
+                                    ["loadout", ui("Снаряжение")],
+                                    ["market", ui("Барахолка")],
+                                    ["nav", session ? ui("● Навигатор") : ui("Навигатор")],
+                                    ["players", ui("Группа")],
                                     ["settings", "⚙"],
                                 ] as [Tab, string][]
                             ).map(([k, label]) => (
@@ -1270,8 +1273,8 @@ export default function App() {
                                     key={k}
                                     className={(tab === k ? "on" : "") + (k === "settings" ? " tab-icon" : "") + (k === "inraid" && session ? " raid-on" : "")}
                                     disabled={k === "inraid" && !session}
-                                    title={k === "settings" ? "Настройки" : k === "inraid" && !session ? "Станет доступно, когда начнётся рейд" : undefined}
-                                    aria-label={k === "settings" ? "Настройки" : undefined}
+                                    title={k === "settings" ? ui("Настройки") : k === "inraid" && !session ? ui("Станет доступно, когда начнётся рейд") : undefined}
+                                    aria-label={k === "settings" ? ui("Настройки") : undefined}
                                     onClick={() => setTab(k)}
                                 >
                                     {label}
@@ -1368,14 +1371,14 @@ export default function App() {
                                 />
                             )}
                             {tab === "loadout" && <section className="squad-box">
-                                <div className="panel-title">Эвакуация · {gameMap.name}</div>
+                                <div className="panel-title">{ui("Эвакуация ·")} {gameMap.name}</div>
                                 {gameMap.extracts.filter(e=>e.faction!=="scav" && !ordinary(gameMap,e) &&
                                     (allowedExtracts.has(e.name) || !allowedExtracts.size)).map(e=>
-                                    <p key={e.name}>{e.name} · <span className="exit-condition">{exitNote(gameMap,e,bundle.items)}</span></p>)}
-                                <button onClick={()=>setTab("raids")}>Проверить выходы · {allowedExtracts.size} выбрано</button>
+                                    <p key={e.name}>{pointName(e)} · <span className="exit-condition">{exitNote(gameMap,e,bundle.items)}</span></p>)}
+                                <button onClick={()=>setTab("raids")}>{ui("Проверить выходы ·")} {allowedExtracts.size} {ui("выбрано")}</button>
                             </section>}
                             {tab === "inraid" && session && <button className="exit-shortcut" onClick={()=>setTab("raids")}>
-                                {session.raid.extract ? "Выход · "+session.raid.extract.name : "Подтвердить выход"} ↗
+                                {session.raid.extract ? ui("Выход · ")+pointName(session.raid.extract) : ui("Подтвердить выход")} ↗
                             </button>}
                             {tab === "loadout" && <LoadoutTab bundle={bundle} loadout={gear} mapName={gameMap.name} />}
                             {tab === "market" && (
@@ -1478,8 +1481,8 @@ export default function App() {
                             {tab === "players" && <PlayersTab bundle={bundle} state={state} setState={setState} />}
                         </div>
                         <footer>
-                            Встроенные квесты · данные карт <a href="https://tarkov.dev" target="_blank" rel="noreferrer">tarkov.dev</a> от {new Date(bundle.generatedAt).toLocaleDateString("ru-RU")}{" "}
-                            · карты{" "}
+                            {ui("Встроенные квесты · данные карт")} <a href="https://tarkov.dev" target="_blank" rel="noreferrer">tarkov.dev</a> {ui("от")} {new Date(bundle.generatedAt).toLocaleDateString(document.documentElement.lang)}{" "}
+                            {ui("· карты")}{" "}
                             <a href="https://github.com/the-hideout/tarkov-dev-svg-maps" target="_blank" rel="noreferrer">tarkov-dev-svg-maps</a> (CC BY-NC-SA 4.0)
                         </footer>
                     </aside>

@@ -595,3 +595,12 @@ aside .tabs button { font-size:11px; padding:7px 1px; }
 .exit-item { display:flex; gap:6px; align-items:center; }
 .exit-option { flex:1; }
 .exit-shortcut { margin:10px; color:var(--hi); }
+
+.language-picker {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+.language-picker select { min-width: 112px; }

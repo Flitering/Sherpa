@@ -1,3 +1,4 @@
+import { ui } from "../lib/i18n";
 import terms from "../../TERMS.md?raw";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -69,9 +70,9 @@ export default function TermsModal({ onClose }: { onClose: () => void }) {
         <div className="modal-back" onClick={onClose}>
             <div className="modal terms" onClick={(e) => e.stopPropagation()}>
                 <div className="wiz-head">
-                    <b>Условия использования</b>
+                    <b>{ui("Условия использования")}</b>
                     <button className="link" onClick={onClose}>
-                        закрыть
+                        {ui("закрыть")}
                     </button>
                 </div>
                 <div className="terms-body" dangerouslySetInnerHTML={{ __html: HTML }} />

@@ -1,3 +1,4 @@
+import { ui, isEnglish } from "./i18n.ts";
 import { campaignZones, campaignText, campaignNeeds } from "./campaign";
 import routingUrl from "../../data/quest-routing.json?url";
 import regularMapsUrl from "../../assets/maps/regular.json?url";
@@ -75,7 +76,7 @@ let catalogRequest: Promise<[QuestEntry[], Record<GameMode, QuestRouting>]> | un
 function bundledCatalog() {
     catalogRequest ??= Promise.all([
         import("../../data/quests.json").then((module) => module.default as QuestEntry[]),
-        readJson<Record<GameMode, QuestRouting>>(routingUrl, "Не удалось загрузить встроенные точки квестов"),
+        readJson<Record<GameMode, QuestRouting>>(routingUrl, ui("Не удалось загрузить встроенные точки квестов")),
     ]).catch((error) => {
         catalogRequest = undefined;
         throw error;
@@ -85,13 +86,24 @@ function bundledCatalog() {
 
 const mapBundles = { regular: regularMapsUrl, pve: pveMapsUrl };
 
+function wikiTitle(url?: string) {
+    const slug = url?.split("/wiki/")[1]?.split(/[?#]/)[0];
+    if (!slug) return;
+    try { return decodeURIComponent(slug).replaceAll("_", " "); } catch { return; }
+}
+
 /** Карты, задания и шаги берём из текущей сборки. */
 export async function loadBundle(mode: GameMode): Promise<Bundle> {
     const [base, [catalog, routing]] = await Promise.all([
-        readJson<Omit<Bundle, "tasks">>(mapBundles[mode], "Не удалось загрузить встроенные карты"),
+        readJson<Omit<Bundle, "tasks">>(mapBundles[mode], ui("Не удалось загрузить встроенные карты")),
         bundledCatalog(),
     ]);
     const local = routing[mode];
+    const en = isEnglish();
+    if (en) {
+        for (const map of base.maps) map.name = ui(map.name);
+        for (const trader of Object.values(base.traders)) trader.name = trader.key.replace(/(^|-)\w/g, part => part.replace("-", " ").toUpperCase());
+    }
     const traderIds = new Map(Object.entries(base.traders).map(([id, trader]) => [trader.key, id]));
     const mapKeys = new Set(base.maps.map((map) => map.key));
     const entries = catalog
@@ -115,16 +127,24 @@ export async function loadBundle(mode: GameMode): Promise<Bundle> {
         });
         return ids.map((id): Task => {
             const details = local.byTask[id];
-            if (details?.legacy) return { ...details, objectives: Object.values(details.objectives) } as unknown as Task;
+            if (details?.legacy) {
+                const task = { ...details, objectives: Object.values(details.objectives) } as unknown as Task;
+                const title = wikiTitle(task.wiki);
+                if (title) {
+                    task.scanNames = [task.name, title];
+                    if (en) task.name = title;
+                }
+                return task;
+            }
             let section: string | undefined;
             const objectives = (quest.steps ?? []).flatMap((step): Objective[] => {
                 if (chapter && step.uid.startsWith("sec-")) {
-                    section = step.text_l10n?.ru || campaignText(step.uid) || step.text;
+                    section = en ? step.text : step.text_l10n?.ru || campaignText(step.uid) || step.text;
                     return [];
                 }
                 const stepId = step.bsgCondId || step.uid;
                 const { legacyId, ...objective } = details?.objectives[stepId] ?? { type: "taskStep", maps: !chapter && maps.length === 1 ? maps : [] };
-                const localized = step.text_l10n?.ru || (chapter && campaignText(stepId)) || step.text;
+                const localized = en ? step.text : step.text_l10n?.ru || (chapter && campaignText(stepId)) || step.text;
                 const text = chapter ? localized.replace(optionalStoryPrefix, "") : localized;
                 const amount = /\s+\([xх×](\d+)\)$/iu.exec(text);
                 const optional = !!step.optional || (chapter && (optionalStoryPrefix.test(localized) || optionalStoryPrefix.test(step.text)));
@@ -140,14 +160,14 @@ export async function loadBundle(mode: GameMode): Promise<Bundle> {
                         section,
                         conditional: step.conditional || !!section,
                         draft: step.draft,
-                        needs: campaignNeeds(step.needs),
+                        needs: en ? step.needs : campaignNeeds(step.needs),
                         oneRaid: Number(/Eliminate (?:any )?(\d+).*?(?:single .*raid|one raid)/i.exec(step.text)?.[1]) || undefined,
                         warning: ["679cdee4ce3a208fee0ad65b","690177dcaaed5ef80cdcd1ef"].includes(stepId)
-                            ? "Судьба кейса меняет дальнейшие условия. Решение в игре необратимо."
+                            ? ui("Судьба кейса меняет дальнейшие условия. Решение в игре необратимо.")
                             : quest.bsgId === "68da33fe00868edcb6025ac4" && (step.options?.length || /offer|betray|evidence to Mr|cooperation/i.test(step.text))
-                                ? "Выбор может закрыть концовку. Проверьте ветку Кермана перед действием." : undefined,
+                                ? ui("Выбор может закрыть концовку. Проверьте ветку Кермана перед действием.") : undefined,
                         items: step.items?.map((item) => ({ item: item.item, amount: item.amount, fir: item.fir ?? (item.type === "Find in raid") })),
-                        choices: step.options?.map((choice) => ({ id: choice.uid, text: choice.text_l10n?.ru || choice.text })),
+                        choices: step.options?.map((choice) => ({ id: choice.uid, text: en ? choice.text : choice.text_l10n?.ru || choice.text })),
                     };
                     storyStep = { ...presentation, action: storyAction(step.text, presentation, !!objective.maps.length) };
                 }
@@ -162,7 +182,8 @@ export async function loadBundle(mode: GameMode): Promise<Bundle> {
             });
             return {
                 id,
-                name: quest.name_l10n?.ru || quest.name,
+                name: en ? (chapter ? ui(quest.name) : quest.name) : quest.name_l10n?.ru || quest.name,
+                scanNames: [ui(quest.name), quest.name, quest.name_l10n?.ru || quest.name],
                 trader: traderIds.get(trader) ?? "",
                 map: maps.length === 1 ? maps[0] : null,
                 maps: chapter ? [...new Set([...maps,...objectives.flatMap(o=>o.maps)])] : maps,
@@ -183,5 +204,12 @@ export async function loadBundle(mode: GameMode): Promise<Bundle> {
             };
         });
     });
-    return { ...base, tasks, items: { ...base.items, ...local.items } };
+    const items = { ...base.items, ...local.items };
+    if (en) {
+        for (const [id, item] of Object.entries(items)) {
+            const name = wikiTitle(item.wiki);
+            if (name) items[id] = { ...item, name };
+        }
+    }
+    return { ...base, lang: en ? "en" : base.lang, tasks, items };
 }

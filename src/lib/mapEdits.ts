@@ -1,3 +1,4 @@
+import { ui } from "./i18n.ts";
 export type Box = [number, number, number, number];
 export type Kind = "wall" | "door" | "floor" | "void";
 export type Edit = { kind: Kind; x1: number; y1: number; x2: number; y2: number; width: number };
@@ -21,9 +22,9 @@ export function pack(file: string, edits: Edit[]) {
 
 export function unpack(raw: string, file: string, box: Box): Edit[] {
     const data = JSON.parse(raw);
-    if (data?.version !== 1 || data.file !== file) throw Error("Выберите файл правок для этого этажа");
+    if (data?.version !== 1 || data.file !== file) throw Error(ui("Выберите файл правок для этого этажа"));
     if (!Array.isArray(data.edits) || data.edits.length > limit || !data.edits.every((e: Edit) => valid(e, box)))
-        throw Error("Некорректная геометрия или слишком много правок");
+        throw Error(ui("Некорректная геометрия или слишком много правок"));
     return data.edits.map(({ kind, x1, y1, x2, y2, width }: Edit) => ({ kind, x1, y1, x2, y2, width }));
 }
 

@@ -1,3 +1,4 @@
+import { ui } from "./i18n";
 import { paintEdits, readEdits } from "./mapEdits";
 import L from "leaflet";
 import type { GameMap, Vec3 } from "../types";
@@ -16,7 +17,7 @@ export async function indoorGrid(map: GameMap, e: StyledEntry): Promise<NavGrid>
     const cellMeters = 0.32;
     const w = Math.ceil(e.nx * e.ts / (2 ** e.z * sx * cellMeters));
     const h = Math.ceil(e.ny * e.ts / (2 ** e.z * sy * cellMeters));
-    if (w <= 0 || h <= 0 || !Number.isFinite(w * h) || w * h > 1000000) throw Error("Некорректный размер этажа");
+    if (w <= 0 || h <= 0 || !Number.isFinite(w * h) || w * h > 1000000) throw Error(ui("Некорректный размер этажа"));
     const img = new Image();
     img.src = e.mask ?? styledUrl(e);
     await img.decode();
@@ -163,11 +164,11 @@ export class IndoorRoutes {
                     if (d.key === "icebreaker" && a >= targets.length + 2 * links.length) {
                         const hatch = floor(points[a]) !== floor(points[b]);
                         prev.transition = hatch ? "Люк" : "Дверь";
-                        prev.stair = hatch ? "▼ Отогрей люк и спрыгни в рубку" : "Выйди через боковую дверь";
+                        prev.stair = hatch ? ui("▼ Отогрей люк и спрыгни в рубку") : ui("Выйди через боковую дверь");
                         continue;
                     }
                     if (d.key === "icebreaker" && Math.max(points[a].y, points[b].y) >= 39) prev.transition = "Трап";
-                    prev.stair = (points[b].y > points[a].y ? "▲ " : "▼ ") + (LEVEL_RU[name] ?? name);
+                    prev.stair = (points[b].y > points[a].y ? "▲ " : "▼ ") + ui(LEVEL_RU[name] ?? name);
                 }
             }
             if (d.key === "the-lab") {

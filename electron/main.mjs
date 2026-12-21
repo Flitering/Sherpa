@@ -343,7 +343,7 @@ function createMain() {
         if (!settings.trayHintShown && Notification.isSupported()) {
             settings.trayHintShown = true;
             saveSettings();
-            new Notification({ title: "Sherpa работает в фоне", body: "Значок — в скрытых значках у часов. Выход — правой кнопкой по значку.", icon: ICON }).show();
+            new Notification({ title: localize("Sherpa работает в фоне", "Sherpa is running in the background"), body: localize("Значок — в скрытых значках у часов. Выход — правой кнопкой по значку.", "Right-click the Sherpa icon in the system tray to quit."), icon: ICON }).show();
         }
     });
     mainWin.on("closed", () => {
@@ -382,7 +382,7 @@ function createOverlay() {
         alwaysOnTop: true,
         skipTaskbar: true,
         show: false,
-        title: "Sherpa — навигатор",
+        title: localize("Sherpa — навигатор", "Sherpa navigator"),
         webPreferences: { preload, contextIsolation: true, sandbox: true, backgroundThrottling: false },
     });
     overlayWin.setAlwaysOnTop(true, "screen-saver");
@@ -446,15 +446,16 @@ let tray = null;
 let price = null;
 let updater = null;
 
+const localize = (ru, en) => settings.prefs.language === "en" ? en : ru;
 function trayMenu() {
     const up = updater?.get();
     const upLabel =
-        up?.status === "ready" ? `Установить обновление ${up.version}` : up?.status === "available" ? `Скачать обновление ${up.version}` : "Проверить обновления";
+        up?.status === "ready" ? localize(`Установить обновление ${up.version}`, `Install update ${up.version}`) : up?.status === "available" ? localize(`Скачать обновление ${up.version}`, `Download update ${up.version}`) : localize("Проверить обновления", "Check for updates");
     return Menu.buildFromTemplate([
-        { label: "Открыть Sherpa", click: showMain },
-        { label: overlayOpen() ? "Скрыть виджет" : "Показать виджет", click: () => HOTKEY_ACTIONS.overlay() },
+        { label: localize("Открыть Sherpa", "Open Sherpa"), click: showMain },
+        { label: overlayOpen() ? localize("Скрыть виджет", "Hide widget") : localize("Показать виджет", "Show widget"), click: () => HOTKEY_ACTIONS.overlay() },
         {
-            label: "Цена по наведению",
+            label: localize("Цена по наведению", "Hover prices"),
             type: "checkbox",
             checked: !!price?.isEnabled(),
             click: () => price?.toggle(),
@@ -471,7 +472,7 @@ function trayMenu() {
         },
         { type: "separator" },
         {
-            label: "Выход",
+            label: localize("Выход", "Quit"),
             click: () => {
                 quitting = true;
                 app.quit();
@@ -562,6 +563,7 @@ function registerIpc() {
     });
     handle("app:prefs", MAIN, () => settings.prefs);
     handle("app:setPrefs", MAIN, (_e, patch) => {
+        if (patch?.language === "ru" || patch?.language === "en") settings.prefs.language = patch.language;
         if (typeof patch?.closeToTray === "boolean") settings.prefs = { ...settings.prefs, closeToTray: patch.closeToTray };
         saveSettings();
         return settings.prefs;
@@ -580,7 +582,7 @@ function registerIpc() {
     handle("paths:get", MAIN, () => refreshRoots());
     handle("paths:pick", MAIN, async (e, kind) => {
         const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), {
-            title: kindOf(kind) === "logs" ? "Папка Logs игры" : "Папка скриншотов игры",
+            title: kindOf(kind) === "logs" ? localize("Папка Logs игры", "Game Logs folder") : localize("Папка скриншотов игры", "Game screenshot folder"),
             properties: ["openDirectory"],
         });
         if (r.canceled || !r.filePaths[0]) return refreshRoots();
@@ -694,10 +696,10 @@ function registerIpc() {
     /** acc: сочетание, "" — выключить, null — вернуть по умолчанию. */
     handle("hotkeys:set", MAIN, (_e, id, acc) => {
         if (!Object.hasOwn(HOTKEY_ACTIONS, id)) throw new Error("Нет такого действия");
-        if (acc !== null && acc !== "" && !validAccelerator(acc)) throw new Error("Такое сочетание нельзя назначить");
+        if (acc !== null && acc !== "" && !validAccelerator(acc)) throw new Error(localize("Такое сочетание нельзя назначить", "Invalid shortcut"));
         const next = acc === null ? HOTKEY_DEFAULTS[id] : acc;
         const other = next && Object.keys(HOTKEY_ACTIONS).find((k) => k !== id && hotkeyOf(k) === next);
-        if (other) throw new Error("Это сочетание уже назначено другому действию");
+        if (other) throw new Error(localize("Это сочетание уже назначено другому действию", "Shortcut already assigned"));
         if (acc === null) delete settings.hotkeys[id];
         else settings.hotkeys[id] = acc;
         saveSettings();

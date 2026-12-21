@@ -122,11 +122,12 @@ export function matchTasks(bundle: Bundle, text: string, threshold = 0.84): Task
     const lines = text.split(/\n+/).map(normalize).filter((l) => l.length >= 3);
     const best = new Map<string, TaskMatch>();
     // длинные названия первыми: «Инвентаризация. Часть 2» важнее «Инвентаризация»
-    const tasks = [...bundle.tasks].sort((a, b) => b.name.length - a.name.length);
+    const tasks = bundle.tasks.flatMap(task => [...new Set(task.scanNames ?? [task.name])].map(alias => ({ task, alias })))
+        .sort((a, b) => b.alias.length - a.alias.length);
     const usedLines = new Map<number, string[]>(); // строка → уже найденные в ней (более длинные) названия
     const hits: { li: number; name: string; score: number; m: TaskMatch }[] = [];
-    for (const t of tasks) {
-        const name = normalize(t.name);
+    for (const {task: t, alias} of tasks) {
+        const name = normalize(alias);
         if (name.length < 4) continue;
         lines.forEach((line, li) => {
             const score = bestInLine(name, line);

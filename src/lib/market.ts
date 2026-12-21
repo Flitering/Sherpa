@@ -1,3 +1,4 @@
+import { ui } from "./i18n.ts";
 import { dataUrl } from "./desktop";
 // Цены барахолки и торговцев: загрузка, обновление с tarkov.dev, комиссия и рекомендация.
 
@@ -40,7 +41,7 @@ type Row = [string, string, string, string | null, number, number, number, numbe
 
 export async function loadMarket(mode: GameMode): Promise<Market> {
     const r = await fetch(dataUrl(`data/${mode}-market.json`));
-    if (!r.ok) throw new Error(`Нет файла цен (${r.status}). Запусти «npm run sync».`);
+    if (!r.ok) throw new Error(ui`Нет файла цен (${r.status}). Запусти «npm run sync».`);
     const j = await r.json();
     const list: MarketItem[] = (j.items as Row[]).map((x) => ({
         id: x[0], name: x[1], short: x[2], icon: x[3] ?? undefined, w: x[4], h: x[5], base: x[6],
@@ -61,7 +62,7 @@ export async function loadMarket(mode: GameMode): Promise<Market> {
 /** Свежие цены прямо с json.tarkov.dev (CORS разрешён). Названия остаются из локального файла. */
 export async function refreshMarket(m: Market): Promise<Market> {
     const r = await fetch(`https://json.tarkov.dev/${m.mode}/items`, { headers: { Accept: "application/json" } });
-    if (!r.ok) throw new Error(`tarkov.dev ответил ${r.status}`);
+    if (!r.ok) throw new Error(ui`tarkov.dev ответил ${r.status}`);
     const j = await r.json();
     const items = j.data?.items ?? {};
     const list = m.list.map((old) => {

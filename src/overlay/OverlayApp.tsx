@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+import { ui, currentLanguage, subscribeLanguage } from "../lib/i18n";
 // Окно-виджет поверх игры: прозрачное, двигается за верхнюю полосу, меняет размер.
 // Получает готовую модель от главного окна и только рисует её.
 
@@ -30,6 +32,7 @@ function useNow() {
 }
 
 export default function OverlayApp() {
+    useSyncExternalStore(subscribeLanguage, currentLanguage);
     const [model, setModel] = useState<OverlayModel>({ kind: "idle" });
     const [st, setSt] = useState<OverlayState>({ opacity: 0.6, clickThrough: false, open: true });
     const [view, setView] = useState<View>(loadView);
@@ -72,9 +75,9 @@ export default function OverlayApp() {
                 onMouseEnter={() => desktop?.overlay.hoverHandle(true)}
                 onMouseLeave={() => desktop?.overlay.hoverHandle(false)}
             >
-                <span className="ov-grip" title="Перетащи, чтобы передвинуть">⠿</span>
+                <span className="ov-grip" title={ui("Перетащи, чтобы передвинуть")}>⠿</span>
                 <span className="ov-title" style={model.kind === "hud" ? { color: model.hud.raid.color } : undefined}>
-                    {model.kind === "hud" ? model.hud.raid.name : model.kind === "offer" ? "Рейд начался" : "Sherpa"}
+                    {model.kind === "hud" ? model.hud.raid.name : model.kind === "offer" ? ui("Рейд начался") : "Sherpa"}
                 </span>
                 {model.kind === "hud" && (
                     <span className={"ov-timer" + ((now - model.hud.timerStart) / 1000 > model.hud.raidSec * 0.85 ? " late" : "")}>
@@ -83,36 +86,36 @@ export default function OverlayApp() {
                     </span>
                 )}
                 <span className="ov-tools">
-                    <button title="Компактный вид" onClick={() => setView({ ...view, compact: !view.compact })}>
+                    <button title={ui("Компактный вид")} onClick={() => setView({ ...view, compact: !view.compact })}>
                         {view.compact ? "▣" : "▭"}
                     </button>
-                    <button title="Прозрачнее" onClick={() => setOpacity(-0.1)}>
+                    <button title={ui("Прозрачнее")} onClick={() => setOpacity(-0.1)}>
                         ◌
                     </button>
-                    <button title="Плотнее" onClick={() => setOpacity(0.1)}>
+                    <button title={ui("Плотнее")} onClick={() => setOpacity(0.1)}>
                         ●
                     </button>
-                    <button title="Мельче" onClick={() => setView({ ...view, scale: Math.max(0.7, +(view.scale - 0.1).toFixed(2)) })}>
+                    <button title={ui("Мельче")} onClick={() => setView({ ...view, scale: Math.max(0.7, +(view.scale - 0.1).toFixed(2)) })}>
                         A−
                     </button>
-                    <button title="Крупнее" onClick={() => setView({ ...view, scale: Math.min(1.8, +(view.scale + 0.1).toFixed(2)) })}>
+                    <button title={ui("Крупнее")} onClick={() => setView({ ...view, scale: Math.min(1.8, +(view.scale + 0.1).toFixed(2)) })}>
                         A+
                     </button>
                     <button
                         className={st.clickThrough ? "on" : ""}
                         title={
                             st.clickThrough
-                                ? `Клики проходят в игру.${lockKey ? ` ${lockKey} — вернуть` : ""}`
-                                : `Пропускать клики в игру${lockKey ? ` (${lockKey})` : ""}`
+                                ? ui`Клики проходят в игру.${lockKey ? ui` ${lockKey} — вернуть` : ""}`
+                                : ui`Пропускать клики в игру${lockKey ? ` (${lockKey})` : ""}`
                         }
                         onClick={() => desktop?.overlay.set({ clickThrough: !st.clickThrough })}
                     >
                         {st.clickThrough ? "🔒" : "🔓"}
                     </button>
-                    <button title="Открыть Sherpa" onClick={() => act({ type: "openMain" })}>
+                    <button title={ui("Открыть Sherpa")} onClick={() => act({ type: "openMain" })}>
                         ⧉
                     </button>
-                    <button title="Скрыть виджет (Ctrl+Shift+N — показать)" onClick={() => desktop?.overlay.close()}>
+                    <button title={ui("Скрыть виджет (Ctrl+Shift+N — показать)")} onClick={() => desktop?.overlay.close()}>
                         ✕
                     </button>
                 </span>
@@ -120,9 +123,9 @@ export default function OverlayApp() {
 
             {model.kind === "idle" && (
                 <div className="ov-panel ov-idle">
-                    <b>Навигатор ждёт рейда.</b>
-                    <span>Зайди в рейд — здесь появится предложение маршрута.</span>
-                    <span className="ov-muted">Ctrl+Shift+N — показать или скрыть виджет</span>
+                    <b>{ui("Навигатор ждёт рейда.")}</b>
+                    <span>{ui("Зайди в рейд — здесь появится предложение маршрута.")}</span>
+                    <span className="ov-muted">{ui("Ctrl+Shift+N — показать или скрыть виджет")}</span>
                 </div>
             )}
             {model.kind === "offer" && <Offer offer={model.offer} act={act} />}
@@ -135,12 +138,12 @@ function Offer({ offer, act }: { offer: RaidOffer; act: (a: Parameters<NonNullab
     return (
         <div className="ov-panel ov-offer">
             <div className="ov-offer-title">
-                ⚑ <b>{offer.mapName}</b> · {new Date(offer.startedAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}
+                ⚑ <b>{offer.mapName}</b> · {new Date(offer.startedAt).toLocaleTimeString(document.documentElement.lang, { hour: "2-digit", minute: "2-digit" })}
             </div>
             {offer.note && <div className="ov-note">{offer.note}</div>}
             {offer.raids.length ? (
                 <>
-                    <span className="ov-muted">Выбери маршрут:</span>
+                    <span className="ov-muted">{ui("Выбери маршрут:")}</span>
                     {offer.raids.map((r) => (
                         <button key={r.index} className={"ov-raid" + (r.index === offer.defaultRaid ? " def" : "")} style={{ "--rc": r.color } as React.CSSProperties} onClick={() => act({ type: "start", raid: r.index })}>
                             <span className="ov-raid-no">{r.index + 1}</span>
@@ -149,16 +152,16 @@ function Offer({ offer, act }: { offer: RaidOffer; act: (a: Parameters<NonNullab
                                 {r.best && <i> ★</i>}
                             </span>
                             <span className="ov-muted">
-                                {r.steps} точ. · ~{r.time}
+                                {r.steps} {ui("точ. · ~")}{r.time}
                             </span>
                         </button>
                     ))}
                 </>
             ) : (
-                <span className="ov-muted">На этой карте нет целей у активных квестов.</span>
+                <span className="ov-muted">{ui("На этой карте нет целей у активных квестов.")}</span>
             )}
             <button className="ov-link" onClick={() => act({ type: "dismiss" })}>
-                не сейчас
+                {ui("не сейчас")}
             </button>
         </div>
     );
@@ -171,14 +174,14 @@ function HudView({ hud, now, view, setRadius, act }: { hud: HudModel; now: numbe
             <div className="ov-panel ov-nav">
                 <div className={"ov-arrow" + (hud.arrived ? " arrived" : "")}>
                     {hud.arrived ? (
-                        <span className="ov-here">НА МЕСТЕ</span>
+                        <span className="ov-here">{ui("НА МЕСТЕ")}</span>
                     ) : hud.arrowDeg !== undefined ? (
                         <svg viewBox="-50 -50 100 100" style={{ transform: `rotate(${hud.arrowDeg}deg)` }}>
                             <path d="M0 -44 L28 20 L0 7 L-28 20 Z" />
                         </svg>
                     ) : (
                         <span className="ov-noscr">
-                            нажми
+                            {ui("нажми")}
                             <br />
                             <b>{hud.screenshotKey}</b>
                         </span>
@@ -188,7 +191,7 @@ function HudView({ hud, now, view, setRadius, act }: { hud: HudModel; now: numbe
                     <div>
                         {hud.distance !== undefined ? (
                             <>
-                                <b>{Math.round(hud.distance)}</b> м
+                                <b>{Math.round(hud.distance)}</b> {ui("м")}
                             </>
                         ) : (
                             <b>—</b>
@@ -197,12 +200,12 @@ function HudView({ hud, now, view, setRadius, act }: { hud: HudModel; now: numbe
                     {hud.turnText && <div className="ov-turn">{hud.turnText}</div>}
                     {hud.floorText && <div className="ov-floor">{hud.floorText}</div>}
                     {hud.nextAction && <div className="ov-next">{hud.nextAction}</div>}
-                    {hud.pathMin && <div className="ov-muted">≈ {hud.pathMin} мин пути</div>}
+                    {hud.pathMin && <div className="ov-muted">≈ {hud.pathMin} {ui("мин пути")}</div>}
                 </div>
             </div>
 
             {!view.compact && (
-                <div className="ov-map" onWheel={(e) => setRadius(Math.min(400, Math.max(30, Math.round(view.radius * (e.deltaY > 0 ? 1.2 : 1 / 1.2)))))} title="Колесо мыши — масштаб">
+                <div className="ov-map" onWheel={(e) => setRadius(Math.min(400, Math.max(30, Math.round(view.radius * (e.deltaY > 0 ? 1.2 : 1 / 1.2)))))} title={ui("Колесо мыши — масштаб")}>
                     <MiniMap display={hud.map.display} mapKey={hud.map.key} color={hud.raid.color} fix={hud.fix} points={hud.points} guide={hud.guide} extract={hud.extract} radius={view.radius} />
                 </div>
             )}
@@ -210,14 +213,14 @@ function HudView({ hud, now, view, setRadius, act }: { hud: HudModel; now: numbe
             <div className="ov-panel ov-target">
                 <div className="ov-step">
                     {hud.stepText}
-                    {hud.behindMin > 0 && <span className="late"> · отстаём на {hud.behindMin} мин</span>}
+                    {hud.behindMin > 0 && <span className="late"> {ui("· отстаём на")} {hud.behindMin} {ui("мин")}</span>}
                 </div>
                 <div className="ov-goal">{hud.goalName}</div>
                 {hud.note && <div className="ov-note">{hud.note}</div>}
                 {hud.spots && (
                     <div className="ov-spots">
-                        мест осталось: {hud.spots.left}
-                        {hud.spots.empty > 0 && ` · пустых: ${hud.spots.empty}`}
+                        {ui("мест осталось:")} {hud.spots.left}
+                        {hud.spots.empty > 0 && ui` · пустых: ${hud.spots.empty}`}
                     </div>
                 )}
                 {!view.compact && hud.objText && (
@@ -237,22 +240,22 @@ function HudView({ hud, now, view, setRadius, act }: { hud: HudModel; now: numbe
                 <div className="ov-actions">
                     {hud.hasTarget && (
                         <button className="primary" onClick={() => act({ type: "done" })} title="Ctrl+Shift+D">
-                            ✓ Выполнено
+                            {ui("✓ Выполнено")}
                         </button>
                     )}
                     {hud.spots && (
-                        <button onClick={() => act({ type: "empty" })} title="Предмета здесь нет — к следующему возможному месту">
-                            ✗ Здесь нет
+                        <button onClick={() => act({ type: "empty" })} title={ui("Предмета здесь нет — к следующему возможному месту")}>
+                            {ui("✗ Здесь нет")}
                         </button>
                     )}
                     {hud.hasTarget && !view.compact && (
                         <button onClick={() => act({ type: "skip" })} title="Ctrl+Shift+S">
-                            Пропустить
+                            {ui("Пропустить")}
                         </button>
                     )}
-                    {!view.compact && <button onClick={() => act({ type: "stop" })}>Закончить</button>}
+                    {!view.compact && <button onClick={() => act({ type: "stop" })}>{ui("Закончить")}</button>}
                 </div>
-                <div className="ov-foot">{age === undefined ? `Позиции ещё нет — нажми ${hud.screenshotKey} в игре` : `позиция ${age} с назад${hud.sim ? " · симулятор" : ""}`}</div>
+                <div className="ov-foot">{age === undefined ? ui`Позиции ещё нет — нажми ${hud.screenshotKey} в игре` : ui`позиция ${age} с назад${hud.sim ? ui(" · симулятор") : ""}`}</div>
             </div>
         </>
     );
