@@ -34,6 +34,9 @@ function localQuestCatalog(): Plugin {
                 exp: quest.exp,
                 steps: quest.steps?.map((step) => ({
                     uid: step.uid,
+                    maps: step.maps,
+                    needs: step.needs,
+                    draft: step.draft,
                     bsgCondId: step.bsgCondId,
                     text: step.text,
                     text_l10n: { ru: step.text_l10n?.ru },

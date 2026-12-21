@@ -19,6 +19,7 @@ import { floorIndex, indoor, floorLabels, labLabel, LEVEL_RU } from "../lib/indo
 import "./indoor.css";
 
 export interface MapFocus {
+    edit?: string;
     position: Vec3;
     seq: number;
     /** Карта, на которой выбрана точка: на другой карте фокус не применяется. */
@@ -50,6 +51,7 @@ interface Props {
     follow: boolean;
     onTakeTask: (taskId: string) => void;
     focus?: MapFocus;
+    onCorrect: (id:string, position?:Vec3) => void;
     onSelectStop: (stopId: string, raid: number) => void;
     /** В рейде: на этом месте предмета нет — убрать место и перестроить маршрут. */
     onMarkEmpty?: (stopId: string, point: Vec3) => void;
@@ -537,11 +539,11 @@ function MapView(props: Props) {
                         join(st.stop.id, link);
                     }
                     const m = L.marker(toLatLng(pt.position), {
-                        icon: L.divIcon({ className: "stop-alt" + dim + (done ? " done" : "") + off, html: `<span style="--rc:${color}">${ri + 1}.${si + 1}</span>`, iconSize: [22, 16] }),
+                        icon: L.divIcon({ className: "stop-alt" + (st.stop.task.chapter ? " story-pin" : "") + dim + (done ? " done" : "") + off, html: `<span style="--rc:${color}">${ri + 1}.${si + 1}</span>`, iconSize: [22, 16] }),
                         zIndexOffset: dim ? -100 : 500,
                     });
                     m.bindTooltip(
-                        `<b>${escapeHtml(st.stop.task.name)}</b><br>${escapeHtml(st.stop.objective.text)}<br><span class="muted">Возможное место ${pi + 1} из ${total} — маршрут ведёт к ближайшему${pt.approx ? "<br>место по карте вики, примерно ±10 м" : ""}</span>`,
+                        `<b>${escapeHtml(st.stop.task.name)}</b><br>${escapeHtml(st.stop.objective.text)}<br><span class="muted">Возможное место ${pi + 1} из ${total} — маршрут ведёт к ближайшему${pt.approx ? "<br>приблизительное место по данным сообщества" : ""}</span>`,
                         { direction: "top", offset: [0, -8] },
                     );
                     m.on("click", () => onSelectRef.current(st.stop.id, ri));
@@ -578,7 +580,7 @@ function MapView(props: Props) {
                 const done = props.doneStops.has(s.stop.id);
                 const target = props.targetStop === s.stop.id;
                 const shared = s.stop.players.length > 1;
-                const cls = "stop" + dim + (done ? " done" : "") + (target ? " target" : "") + (shared ? " shared" : "") + lvl(s.point, pt?.top, pt?.bottom);
+                const cls = "stop" + (s.stop.task.chapter ? " story-pin" : "") + dim + (done ? " done" : "") + (target ? " target" : "") + (shared ? " shared" : "") + lvl(s.point, pt?.top, pt?.bottom);
                 const label = `${ri + 1}.${i + 1}`; // всегда «рейд.точка» — так же, как в карточках квестов
                 const who = s.stop.players.map((p) => `<i style="background:${safeColor(p.color)}"></i>`).join("");
                 const places = s.stop.points.length;
@@ -592,7 +594,7 @@ function MapView(props: Props) {
                 const floorName = destination === -1 && display.key === "the-lab" ? "1 этаж" : decks.find(d => d.id === destination)?.name;
                 const where = (inside && floorName ? `<br><b>${escapeHtml(floorName)}</b>` : "") +
                     (places > 1 ? `<br><span class="muted">Одно из ${places} возможных мест, ближайшее по маршруту</span>` : "") +
-                    (pt?.approx ? `<br><span class="muted">место по карте вики, примерно ±10 м</span>` : "");
+                    (pt?.approx ? `<br><span class="muted">приблизительное место по данным сообщества</span>` : "");
                 m.bindTooltip(`<b>${escapeHtml(s.stop.task.name)}</b><br>${escapeHtml(s.stop.objective.text)}${where}`, { direction: "top", offset: [0, -12] });
                 m.on("click", () => onSelectRef.current(s.stop.id, ri));
                 if (canEmpty && !done && places > 1) emptyPopup(m, s.stop.id, s.point, s.stop.task.name, places);
@@ -718,6 +720,21 @@ function MapView(props: Props) {
         }
     }, [props.detail, props.follow, currentSvgLayer, gameMap.key, useTile]);
 
+    const edit = props.focus?.mapKey === gameMap.key ? props.focus.edit : undefined;
+    const draft = useRef<Vec3 | undefined>(undefined);
+    useEffect(() => {
+        const m = lmap.current;
+        const pos = props.focus?.position;
+        if (!m || !edit || !pos) return;
+        draft.current = pos;
+        const marker = L.marker(toLatLng(pos), {
+            icon: L.divIcon({className:"story-drag",html:"◆",iconSize:[32,32]}),
+            draggable:true, zIndexOffset:3000,
+        }).addTo(m);
+        marker.on("dragend", () => { draft.current = {...fromLatLng(marker.getLatLng()),y:pos.y}; });
+        return () => { marker.remove(); };
+    }, [edit, props.focus, mapGen]);
+
     // ---- фокус ----
     // только по новому выбору (seq) и только на своей карте: раньше смена карты (и её зума)
     // повторно запускала перелёт к точке прошлой карты — на новой там пусто
@@ -727,6 +744,7 @@ function MapView(props: Props) {
         if (!f || !lmap.current || f.seq === focusSeq.current || f.mapKey !== gameMap.key) return;
         focusSeq.current = f.seq;
         if (inside) setLevel(floorIndex(display, f.position));
+        else if (f.edit) setLevel(levels.findIndex(l => l.extents && onLevel(f.position,l.extents)));
         lmap.current.flyTo(toLatLng(f.position), Math.max(lmap.current.getZoom(), display.maxZoom - 1), { duration: 0.6 });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [props.focus, gameMap.key]);
@@ -734,6 +752,18 @@ function MapView(props: Props) {
     return (
         <div className={inside ? "map-wrap indoor-map" : "map-wrap"}>
             <div ref={el} className="leaflet-host" key={gameMap.key + style} />
+            {edit && <div className="story-correct">
+                <strong>Перетащите ромб на нужное место</strong>
+                <button onClick={() => {
+                    if (!draft.current) return;
+                    const range = levels[level]?.extents?.[0]?.height;
+                    const y = range ? Math.max(range[0]+.05,Math.min(range[1]-.05,draft.current.y)) :
+                        display.key === "icebreaker" ? 19.2 : inside ? 0 : draft.current.y;
+                    props.onCorrect(edit,{...draft.current,y});
+                }}>Сохранить</button>
+                <button onClick={()=>props.onCorrect(edit)}>Исходная точка</button>
+                <button onClick={()=>props.onCorrect("")}>Закрыть</button>
+            </div>}
             {inside && <div className="indoor-panel">
                 <div className="indoor-title">{gameMap.name}</div>
                 {display.key === "icebreaker" ? <div className="deck">

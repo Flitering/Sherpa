@@ -1,5 +1,6 @@
 // Логика квестов: доступность, цели на карте, что взять с собой.
 
+import { storyOwner } from "./campaign";
 import type { Bundle, Objective, Player, Task, Vec3 } from "../types";
 
 export const OBJECTIVE_LABEL: Record<string, string> = {
@@ -115,7 +116,7 @@ export function activeStops(bundle: Bundle, players: Player[], mapKey: string, i
             if (o.type === "shoot" && !includeShoot) continue;
             const points = objectivePoints(o, mapKey);
             if (!points.length) continue;
-            const who = owners.filter((p) => !p.objectivesDone[o.id]);
+            const who = owners.filter((p) => !p.objectivesDone[o.id] && storyOwner(task,p,o));
             if (!who.length) continue;
             byId.set(o.id, { id: o.id, task, objective: o, players: who, points });
         }
@@ -168,7 +169,7 @@ export function loadout(bundle: Bundle, players: Player[], mapKey: string): Load
         if (!owners.length) continue;
 
         for (const o of task.objectives) {
-            const who = owners.filter((p) => !p.objectivesDone[o.id]);
+            const who = owners.filter((p) => !p.objectivesDone[o.id] && storyOwner(task,p,o));
             if (!who.length) continue;
             const reason = { task, objective: o, players: who };
             const here = o.maps.includes(mapKey) || objectivePoints(o, mapKey).length > 0;

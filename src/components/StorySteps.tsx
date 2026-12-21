@@ -1,9 +1,15 @@
 import { useState, type ReactNode } from "react";
-import type { Bundle, Objective } from "../types";
+import { currentStep } from "../lib/campaign";
+import { RaidCounter } from "./StoryGuide";
+import type { Bundle, Objective, Task, Player } from "../types";
 import { OBJECTIVE_LABEL } from "../lib/quests";
 import ItemIcon from "./ItemIcon";
 
 interface Props {
+    task: Task;
+    players: Player[];
+    raid?: number;
+    onTrack: (player:string,task:string,id:string) => void;
     objectives: Objective[];
     bundle: Bundle;
     renderActions: (objective: Objective) => ReactNode;
@@ -17,7 +23,10 @@ interface Entry {
 const quantity = new Intl.NumberFormat("ru");
 const idPattern = /^(?:[0-9a-f]{24}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
 
-export default function StorySteps({ objectives, bundle, renderActions }: Props) {
+export default function StorySteps({ objectives, bundle, renderActions,task,players,onTrack,raid }: Props) {
+    const [all,setAll] = useState(false);
+    const current = players.map(p=>currentStep(task,p)?.id);
+    const reveal = all;
     const [map, setMap] = useState("");
     const [includeOptional, setIncludeOptional] = useState(true);
     if (!objectives.length) return null;
@@ -27,6 +36,7 @@ export default function StorySteps({ objectives, bundle, renderActions }: Props)
     const hasOptional = objectives.some((objective) => objective.optional);
     const groups: { alternative?: string; steps: Entry[] }[] = [];
     for (const [index, objective] of objectives.entries()) {
+        if (!reveal && (players.length ? !current.includes(objective.id) : index !== 0)) continue;
         const step = { objective, number: index + 1 };
         const alternative = objective.storyStep?.alternative;
         const previous = groups.at(-1);
@@ -55,6 +65,15 @@ export default function StorySteps({ objectives, bundle, renderActions }: Props)
                     {objective.optional && <span className="badge">Необязательно</span>}
                     {data?.conditional && <span className="badge">По условию</span>}
                 </div>
+                {data?.section && <div className="muted">{data.section}</div>}
+                {data?.warning && <div className="story-warning">⚠ {data.warning}</div>}
+                {data?.draft && <small className="muted">Справочный шаг · проверить в игре</small>}
+                {data?.needs && <div>Понадобится · {data.needs}</div>}
+                {players.map((p,i) => <div className="row" key={p.id}>
+                    {current[i] === objective.id ? <strong>◆ Сейчас · {p.name}</strong> :
+                        !p.objectivesDone[objective.id] && <button onClick={()=>onTrack(p.id,task.id,objective.id)}>Отслеживать · {p.name}</button>}
+                    {current[i] === objective.id && data?.oneRaid && <RaidCounter key={p.id+objective.id} player={p.id} raid={raid} objective={objective}/>}
+                </div>)}
                 <div className="story-step-text">{objective.text}{objective.count && objective.count > 1 ? ` ×${objective.count}` : ""}</div>
                 {locations.length > 0 && (
                     <div className="story-step-detail"><span className="muted">Карты:</span> {locations.join(" · ")}</div>
@@ -89,7 +108,9 @@ export default function StorySteps({ objectives, bundle, renderActions }: Props)
         <section className="story-steps" aria-label="Шаги главы">
             <div className="panel-title"><span>Шаги главы</span><small>{visibleCount} из {objectives.length}</small></div>
             <div className="row story-step-filters">
-                {mapKeys.size > 0 && (
+                {<button onClick={()=>{setAll(!all);setMap("");setIncludeOptional(true);}}>
+                    {all ? "Только текущий шаг" : "Все шаги · спойлеры"}</button>}
+                {reveal && mapKeys.size > 0 && (
                     <label className="field">
                         Карта шага
                         <select value={map} onChange={(e) => setMap(e.target.value)}>
@@ -100,11 +121,11 @@ export default function StorySteps({ objectives, bundle, renderActions }: Props)
                         </select>
                     </label>
                 )}
-                {hasOptional && (
+                {reveal && hasOptional && (
                     <label className="check"><input type="checkbox" checked={includeOptional} onChange={(e) => setIncludeOptional(e.target.checked)} /> Показывать необязательные</label>
                 )}
             </div>
-            {visibleCount === 0 && <p className="empty">Нет шагов с такими фильтрами.</p>}
+            {visibleCount === 0 && <p className="empty">Нет текущего шага. Откройте все шаги для выбора ветки.</p>}
             <ol className="story-step-list">
                 {visible.map(({ alternative, steps }) => alternative ? (
                     <li key={steps[0].objective.id} className="story-step-alternatives">

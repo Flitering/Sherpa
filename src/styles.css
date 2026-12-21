@@ -563,3 +563,16 @@ kbd { display: inline-block; font: 11px/1.4 var(--font); padding: 1px 6px; color
 .player .pname { flex: 1 1 90px; min-width: 60px; width: auto; max-width: 160px; }
 .player input[type="number"] { margin-left: 0; width: 50px; }
 .rp-note { font-size: 12px; color: var(--hi); }
+
+/* Сюжет */
+.story-pin:not(.done) span { background:#201b10; color:#ffe6a2; border-color:#f8cb66; }
+.story-pin span::before { content:"◆"; position:absolute; top:-13px; color:#ffd36e; font-size:15px; text-shadow:0 1px 3px black; }
+.story-drag { color:#ffd36e; font-size:29px; line-height:32px; text-align:center; text-shadow:0 0 5px #000; cursor:grab; }
+.story-correct { position:absolute; z-index:800; top:52px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:10px; background:#141a1cf5; color:#ffda86; border:1px solid #96794c; border-radius:6px; width:max-content; max-width:90%; }
+.branch-guide { border:1px solid var(--line2); background:#171811; margin:8px 0; padding:10px; }
+.branch-guide summary, .story-step strong, .story-warning, .branch-guide strong { color:#efc879; }
+.branch-guide summary { cursor:pointer; }
+.branch-guide .row { margin:8px 0; flex-wrap:wrap; }
+.branch-guide [aria-pressed=true] { background:#efd088; color:#161813; }
+.story-warning { padding:5px 0; }
+.story-step .row { flex-wrap:wrap; }

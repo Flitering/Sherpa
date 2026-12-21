@@ -1,3 +1,4 @@
+import { campaignZones, campaignText } from "./campaign";
 import routingUrl from "../../data/quest-routing.json?url";
 import regularMapsUrl from "../../assets/maps/regular.json?url";
 import pveMapsUrl from "../../assets/maps/pve.json?url";
@@ -5,6 +6,9 @@ import type { Bundle, GameMode, Item, Objective, StoryStep, Task } from "../type
 import { mentionedStoryMaps, optionalStoryPrefix, storyAction } from "./storySteps";
 
 interface QuestStep {
+    maps?: string[];
+    draft?: boolean;
+    needs?: string;
     uid: string;
     bsgCondId?: string;
     text: string;
@@ -41,6 +45,7 @@ export interface QuestEntry {
 
 interface QuestRouting {
     byTask: Partial<Record<string, {
+        legacy?: boolean;
         faction: string;
         neededKeys: Task["neededKeys"];
         startItems?: Task["startItems"];
@@ -90,7 +95,7 @@ export async function loadBundle(mode: GameMode): Promise<Bundle> {
     const traderIds = new Map(Object.entries(base.traders).map(([id, trader]) => [trader.key, id]));
     const mapKeys = new Set(base.maps.map((map) => map.key));
     const entries = catalog
-        .filter((quest) => quest.active && (!quest.reqGameMode?.includes("SEASON") || mode === "regular"))
+        .filter((quest) => (quest.type !== "Legacy" || local.byTask[quest.bsgId]) && quest.active && (!quest.reqGameMode?.includes("SEASON") || mode === "regular"))
         .map((quest) => {
             const ids = [quest.bsgId, ...(quest.bsgIds ?? [])].filter((id) => Object.hasOwn(local.byTask, id));
             // Сохраняем игровые ID прежних вариантов, к которым привязан прогресс.
@@ -110,39 +115,57 @@ export async function loadBundle(mode: GameMode): Promise<Bundle> {
         });
         return ids.map((id): Task => {
             const details = local.byTask[id];
-            const objectives = (quest.steps ?? []).map((step): Objective => {
+            if (details?.legacy) return { ...details, objectives: Object.values(details.objectives) } as unknown as Task;
+            let section: string | undefined;
+            const objectives = (quest.steps ?? []).flatMap((step): Objective[] => {
+                if (chapter && step.uid.startsWith("sec-")) {
+                    section = step.text_l10n?.ru || campaignText(step.uid) || step.text;
+                    return [];
+                }
                 const stepId = step.bsgCondId || step.uid;
                 const { legacyId, ...objective } = details?.objectives[stepId] ?? { type: "taskStep", maps: !chapter && maps.length === 1 ? maps : [] };
-                const localized = step.text_l10n?.ru || step.text;
+                const localized = step.text_l10n?.ru || (chapter && campaignText(stepId)) || step.text;
                 const text = chapter ? localized.replace(optionalStoryPrefix, "") : localized;
                 const amount = /\s+\([xх×](\d+)\)$/iu.exec(text);
                 const optional = !!step.optional || (chapter && (optionalStoryPrefix.test(localized) || optionalStoryPrefix.test(step.text)));
                 let storyStep: StoryStep | undefined;
                 if (chapter) {
-                    if (!objective.maps.length) objective.maps = mentionedStoryMaps(step.text).filter((key) => mapKeys.has(key));
+                    if (!objective.zones?.length && !objective.locations?.length)
+                        objective.zones = campaignZones(stepId, base.maps, mapKeyOf);
+                    objective.maps = [...new Set([...objective.maps, ...(step.maps ?? []).map(mapKeyOf),
+                        ...(objective.zones ?? []).map(z => z.map)])].filter(key => mapKeys.has(key));
+                    if (!objective.maps.length) objective.maps = mentionedStoryMaps(step.text).filter(key => mapKeys.has(key));
                     const presentation = {
                         alternative: step.altGroup,
-                        conditional: step.conditional,
+                        section,
+                        conditional: step.conditional || !!section,
+                        draft: step.draft,
+                        needs: step.needs,
+                        oneRaid: Number(/Eliminate (?:any )?(\d+).*?(?:single .*raid|one raid)/i.exec(step.text)?.[1]) || undefined,
+                        warning: ["679cdee4ce3a208fee0ad65b","690177dcaaed5ef80cdcd1ef"].includes(stepId)
+                            ? "Судьба кейса меняет дальнейшие условия. Решение в игре необратимо."
+                            : quest.bsgId === "68da33fe00868edcb6025ac4" && (step.options?.length || /offer|betray|evidence to Mr|cooperation/i.test(step.text))
+                                ? "Выбор может закрыть концовку. Проверьте ветку Кермана перед действием." : undefined,
                         items: step.items?.map((item) => ({ item: item.item, amount: item.amount, fir: item.fir ?? (item.type === "Find in raid") })),
                         choices: step.options?.map((choice) => ({ id: choice.uid, text: choice.text_l10n?.ru || choice.text })),
                     };
                     storyStep = { ...presentation, action: storyAction(step.text, presentation, !!objective.maps.length) };
                 }
-                return {
+                return [{
                     ...objective,
                     id: legacyId ?? stepId,
                     text: amount ? text.slice(0, amount.index) : text,
                     count: amount ? Number(amount[1]) : objective.count,
                     optional,
                     storyStep,
-                };
+                }];
             });
             return {
                 id,
                 name: quest.name_l10n?.ru || quest.name,
                 trader: traderIds.get(trader) ?? "",
                 map: maps.length === 1 ? maps[0] : null,
-                maps,
+                maps: chapter ? [...new Set([...maps,...objectives.flatMap(o=>o.maps)])] : maps,
                 minPlayerLevel: Number(quest.reqLevel) || 0,
                 traderReq: traderReq && quest.reqLL ? [{ trader: traderReq, type: "level", value: quest.reqLL.level }] : [],
                 story: !!quest.reqStage,

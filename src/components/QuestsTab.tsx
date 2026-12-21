@@ -3,6 +3,7 @@ import { useSticky } from "../lib/sticky";
 import type { Bundle, Objective, Player, Task, TaskStatus, Vec3 } from "../types";
 import { isAvailable, isPicked, isStoryTask, objectivePoints, OBJECTIVE_LABEL, taskOnMap, togglePick, type QuestPick } from "../lib/quests";
 import ItemIcon from "./ItemIcon";
+import { EndingGuide } from "./StoryGuide";
 import StorySteps from "./StorySteps";
 
 type Scope = "map" | "all";
@@ -16,6 +17,9 @@ export interface StopLabel {
 
 interface Props {
     storyView?: boolean;
+    raid?: number;
+    onTrack: (player:string,task:string,id:string) => void;
+    onStoryMap: (map:string,p:Vec3,edit:string) => void;
     /** Блок распознавания заданий со скриншота. */
     scan?: React.ReactNode;
     bundle: Bundle;
@@ -148,6 +152,7 @@ function QuestsTab(props: Props) {
                 <span className="muted">· кнопка игрока: не взят → ▶ активен → ✓ выполнен</span>
             </div>
             {list.length === 0 && <p className="empty">Ничего не найдено.</p>}
+            {storyView && <EndingGuide key={players[0]?.id} player={players[0]?.id ?? "me"} />}
             {list.slice(0, limit).map((t) => (
                 <TaskCard
                     key={t.id}
@@ -177,7 +182,7 @@ function TaskCard({
     onToggle,
     setTaskStatus,
     toggleObjective,
-    onFocus,
+    onFocus, onStoryMap, onTrack, raid,
     stopLabels,
     onPickStop,
     picked,
@@ -307,10 +312,16 @@ function TaskCard({
                     {task.chapter ? (
                         <StorySteps
                             bundle={bundle}
+                            task={task} players={activePlayers} raid={raid} onTrack={onTrack}
                             objectives={task.objectives}
                             renderActions={(o) => {
-                                const target = routeChip(o) ?? focusObjective(o);
-                                return (target || activePlayers.length > 0) && <>{target}{objectiveChecks(o)}</>;
+                                return <>{routeChip(o)}
+                                    {o.zones?.map((z,i) => <button className="link" key={i}
+                                        onClick={() => onStoryMap(z.map,z.position,o.id+"/"+z.map+"/"+i)}>
+                                        ◇ {bundle.maps.find(m => m.key === z.map)?.name} {i+1}{z.approx ? " ≈" : ""}
+                                    </button>)}
+                                    {!o.zones?.length && focusObjective(o)}
+                                    {objectiveChecks(o)}</>;
                             }}
                         />
                     ) : <ul className="objectives">

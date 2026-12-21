@@ -13,6 +13,7 @@ import { COOLDOWN_MS, MOVE_M, movedFrom, worthReordering } from "./lib/replan";
 import { DEFAULT_SIM, simFix, simPlace, simStart, simStep, simText, type SimCfg, type SimState } from "./lib/sim";
 import { refineRaids } from "./lib/realRoutes";
 import { loadSvgText, useNavGrid } from "./lib/useNavGrid";
+import { correctedTasks, storyOwner, type Corrections } from "./lib/campaign";
 import { useSticky } from "./lib/sticky";
 import { desktop, desktopDir, type OverlayAction, type OverlayState } from "./lib/desktop";
 import { computeHud, raidOffer, type Guide, type OverlayModel } from "./lib/hudModel";
@@ -69,7 +70,9 @@ function beep() {
 
 export default function App() {
     const [state, setState] = usePersistentState();
-    const [bundle, setBundle] = useState<Bundle | null>(null);
+    const [original, setBundle] = useState<Bundle | null>(null);
+    const [changes, setChanges] = useSticky<Corrections>("story.positions", {});
+    const bundle = useMemo(() => original && ({ ...original, tasks: correctedTasks(original.tasks,changes) }), [original,changes]);
     const [error, setError] = useState<string | null>(null);
     const [tab, setTab] = useSticky<Tab>("tab", "quests");
     const [focus, setFocus] = useState<MapFocus>();
@@ -247,12 +250,10 @@ export default function App() {
             const owners = state.players.filter((p) => p.tasks[task.id] === "active");
             if (!owners.length) continue;
             for (const o of task.objectives) {
-                // у шага сюжетной главы карта не названа в тексте — берём карты самой главы
-                const chapterMaps = task.chapter && !o.maps.length && task.maps?.includes(mapKey);
-                if (!(o.maps.includes(mapKey) || (task.map === mapKey && !o.maps.length) || chapterMaps)) continue;
+                if (!(o.maps.includes(mapKey) || (!task.chapter && task.map === mapKey && !o.maps.length))) continue;
                 if (objectivePoints(o, mapKey).length && !(o.type === "shoot" && !includeShoot)) continue;
                 if (["giveItem", "giveQuestItem", "taskStatus", "traderLevel", "traderStanding", "skill", "sellItem", "buildWeapon"].includes(o.type)) continue;
-                const who = owners.filter((p) => !p.objectivesDone[o.id]);
+                const who = owners.filter((p) => !p.objectivesDone[o.id] && storyOwner(task,p,o));
                 if (who.length) out.push({ task, text: o.text, players: who });
             }
         }
@@ -260,7 +261,7 @@ export default function App() {
     }, [planBundle, state.players, mapKey, includeShoot]);
 
     const otherTasks = useMemo(
-        () => (planBundle && showOther ? planBundle.tasks.filter((t) => taskOnMap(t, mapKey) && !state.players.some((p) => p.tasks[t.id])) : []),
+        () => (planBundle && showOther ? planBundle.tasks.filter((t) => !t.chapter && taskOnMap(t, mapKey) && !state.players.some((p) => p.tasks[t.id])) : []),
         [planBundle, showOther, mapKey, state.players],
     );
     const gear = useMemo(() => (planBundle ? loadout(planBundle, state.players, mapKey) : null), [planBundle, state.players, mapKey]);
@@ -926,7 +927,7 @@ export default function App() {
     // смена карты сбрасывает выбор точки и приближение к ней
     useEffect(() => {
         setDetailSel(undefined);
-        setFocus(undefined);
+        setFocus(prev => prev?.mapKey === mapKey ? prev : undefined);
     }, [mapKey]);
     useEffect(() => {
         const raid = detailSel ? plan.raids[detailSel.raid] : undefined;
@@ -1162,6 +1163,14 @@ export default function App() {
                             follow={follow && !!session}
                             onTakeTask={takeTask}
                             focus={focus}
+                            onCorrect={(id,p) => {
+                                if (id) setChanges(prev => {
+                                    const next = {...prev};
+                                    if (p) next[id] = p; else delete next[id];
+                                    return next;
+                                });
+                                setFocus(undefined);
+                            }}
                             onSelectStop={onSelectStop}
                             onMarkEmpty={session ? markEmpty : undefined}
                             showHazards={showHazards}
@@ -1236,6 +1245,13 @@ export default function App() {
                                 <QuestsTab
                                     key={tab}
                                     storyView={tab === "story"}
+                                    raid={raidActive ? raidStartLog : undefined}
+                                    onTrack={(player,task,id) => setState(st => ({...st,players:st.players.map(p =>
+                                        p.id !== player ? p : {...p,storyFocus:{...p.storyFocus,[task]:id}})}))}
+                                    onStoryMap={(mapKey,position,edit) => {
+                                        setState(st => ({...st,mapKey}));
+                                        setFocus({mapKey,position,seq:Date.now(),edit});
+                                    }}
                                     bundle={bundle}
                                     players={state.players}
                                     mapKey={mapKey}

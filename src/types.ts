@@ -12,6 +12,7 @@ export interface Vec3 {
 export type Outline = [number, number][];
 
 export interface Zone {
+    approx?: boolean;
     map: string;
     position: Vec3;
     outline?: Outline;
@@ -20,6 +21,11 @@ export interface Zone {
 }
 
 export interface StoryStep {
+    section?: string;
+    draft?: boolean;
+    warning?: string;
+    oneRaid?: number;
+    needs?: string;
     action: "visit" | "findItem" | "giveItem" | "dialogue" | "extract" | "wait" | "choice" | "taskStep";
     alternative?: string;
     conditional?: boolean;
@@ -198,5 +204,6 @@ export interface Player {
     color: string;
     level: number;
     tasks: Record<string, TaskStatus>;
+    storyFocus?: Record<string,string>;
     objectivesDone: Record<string, true>;
 }
