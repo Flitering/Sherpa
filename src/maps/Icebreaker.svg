@@ -21,6 +21,7 @@
     <use class="floor" href="#plan-00_control_room"/>
     <g clip-path="url(#inside-00_control_room)">
       <use class="wall" href="#plan-00_control_room"/>
+      <g class="stairs" transform="translate(0 -198) rotate(90) translate(-5.0 -11.0)"><rect width="10" height="22" rx="1"/><path class="steps" d="M1 4H9M1 8H9M1 12H9M1 16H9"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M1.0 8l4 -5 4 5"/></g>
     </g>
   </g>
   <g id="floor-01_engine_room" data-tiles="https://assets.tarkov.dev/maps/icebreaker/01_engine_room/{z}/{x}/{y}.png" data-grid="12 8 8 12 256 5" data-box="-220.68965 -441.37930 441.37931 662.06897" data-focus="-103.88 -243.75 207.76 290.09" display="none">
@@ -40,6 +41,12 @@
     <use class="floor" href="#plan-01_engine_room"/>
     <g clip-path="url(#inside-01_engine_room)">
       <use class="wall" href="#plan-01_engine_room"/>
+      <g class="stairs" transform="translate(0 -198) rotate(-90) translate(-5.0 -11.0)"><rect width="10" height="22" rx="1"/><path class="steps" d="M1 4H9M1 8H9M1 12H9M1 16H9"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M1.0 8l4 -5 4 5"/></g>
+      <g class="stairs" transform="translate(-72 -157) rotate(0) translate(-5.5 -13.0)"><rect width="11" height="26" rx="1"/><path class="steps" d="M1 4H10M1 8H10M1 12H10M1 16H10M1 20H10"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.5 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M1.5 8l4 -5 4 5"/></g>
+      <g class="stairs" transform="translate(-72 -10) rotate(0) translate(-5.5 -13.0)"><rect width="11" height="26" rx="1"/><path class="steps" d="M1 4H10M1 8H10M1 12H10M1 16H10M1 20H10"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.5 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M1.5 8l4 -5 4 5"/></g>
+      <g class="stairs" transform="translate(78 -157) rotate(0) translate(-5.5 -13.0)"><rect width="11" height="26" rx="1"/><path class="steps" d="M1 4H10M1 8H10M1 12H10M1 16H10M1 20H10"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.5 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M1.5 8l4 -5 4 5"/></g>
+      <g class="stairs" transform="translate(78 -10) rotate(0) translate(-5.5 -13.0)"><rect width="11" height="26" rx="1"/><path class="steps" d="M1 4H10M1 8H10M1 12H10M1 16H10M1 20H10"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.5 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M1.5 8l4 -5 4 5"/></g>
+      <g class="stairs" transform="translate(0 -220) rotate(90) translate(-5.0 -11.5)"><rect width="10" height="23" rx="1"/><path class="steps" d="M1 4H9M1 8H9M1 12H9M1 16H9M1 20H9"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M1.0 8l4 -5 4 5"/></g>
     </g>
   </g>
   <g id="floor-02_engine_room_upper" data-tiles="https://assets.tarkov.dev/maps/icebreaker/02_engine_room_upper/{z}/{x}/{y}.png" data-grid="12 8 8 12 256 5" data-box="-220.68965 -441.37930 441.37931 662.06897" data-focus="-123.06 -266.16 254.53 312.50" display="none">
@@ -95,6 +102,13 @@
     <use class="floor" href="#plan-02_engine_room_upper"/>
     <g clip-path="url(#inside-02_engine_room_upper)">
       <use class="wall" href="#plan-02_engine_room_upper"/>
+      <g class="stairs" transform="translate(-72 -157) rotate(180) translate(-5.5 -13.0)"><rect width="11" height="26" rx="1"/><path class="steps" d="M1 4H10M1 8H10M1 12H10M1 16H10M1 20H10"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.5 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M1.5 8l4 -5 4 5"/></g>
+      <g class="stairs" transform="translate(-72 -10) rotate(180) translate(-5.5 -13.0)"><rect width="11" height="26" rx="1"/><path class="steps" d="M1 4H10M1 8H10M1 12H10M1 16H10M1 20H10"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.5 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M1.5 8l4 -5 4 5"/></g>
+      <g class="stairs" transform="translate(78 -157) rotate(180) translate(-5.5 -13.0)"><rect width="11" height="26" rx="1"/><path class="steps" d="M1 4H10M1 8H10M1 12H10M1 16H10M1 20H10"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.5 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M1.5 8l4 -5 4 5"/></g>
+      <g class="stairs" transform="translate(78 -10) rotate(180) translate(-5.5 -13.0)"><rect width="11" height="26" rx="1"/><path class="steps" d="M1 4H10M1 8H10M1 12H10M1 16H10M1 20H10"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.5 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M1.5 8l4 -5 4 5"/></g>
+      <g class="stairs" transform="translate(-95 -70) rotate(180) translate(-6.0 -12.5)"><rect width="12" height="25" rx="1"/><path class="steps" d="M1 4H11M1 8H11M1 12H11M1 16H11M1 20H11"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M2.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M2.0 8l4 -5 4 5"/></g>
+      <g class="stairs" transform="translate(96 -70) rotate(180) translate(-6.0 -12.5)"><rect width="12" height="25" rx="1"/><path class="steps" d="M1 4H11M1 8H11M1 12H11M1 16H11M1 20H11"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M2.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M2.0 8l4 -5 4 5"/></g>
+      <g class="stairs" transform="translate(0 -220) rotate(-90) translate(-5.0 -11.5)"><rect width="10" height="23" rx="1"/><path class="steps" d="M1 4H9M1 8H9M1 12H9M1 16H9M1 20H9"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.0 8l4 -5 4 5M1.0 15l4 5 4 -5"/><path class="steps" style="stroke-width:2" d="M1.0 8l4 -5 4 5M1.0 15l4 5 4 -5"/></g>
     </g>
   </g>
   <g id="floor-03_fuel_pumps_lower" data-tiles="https://assets.tarkov.dev/maps/icebreaker/03_fuel_pumps_lower/{z}/{x}/{y}.png" data-grid="12 8 8 12 256 5" data-box="-220.68965 -441.37930 441.37931 662.06897" data-focus="-163.58 -268.53 335.13 314.87" display="none">
@@ -133,6 +147,9 @@
     <use class="floor" href="#plan-03_fuel_pumps_lower"/>
     <g clip-path="url(#inside-03_fuel_pumps_lower)">
       <use class="wall" href="#plan-03_fuel_pumps_lower"/>
+      <g class="stairs" transform="translate(-95 -70) rotate(0) translate(-6.0 -12.5)"><rect width="12" height="25" rx="1"/><path class="steps" d="M1 4H11M1 8H11M1 12H11M1 16H11M1 20H11"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M2.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M2.0 8l4 -5 4 5"/></g>
+      <g class="stairs" transform="translate(96 -70) rotate(0) translate(-6.0 -12.5)"><rect width="12" height="25" rx="1"/><path class="steps" d="M1 4H11M1 8H11M1 12H11M1 16H11M1 20H11"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M2.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M2.0 8l4 -5 4 5"/></g>
+      <g class="stairs" transform="translate(0 -220) rotate(90) translate(-5.0 -11.5)"><rect width="10" height="23" rx="1"/><path class="steps" d="M1 4H9M1 8H9M1 12H9M1 16H9M1 20H9"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.0 8l4 -5 4 5M1.0 15l4 5 4 -5"/><path class="steps" style="stroke-width:2" d="M1.0 8l4 -5 4 5M1.0 15l4 5 4 -5"/></g>
     </g>
   </g>
   <g id="floor-04_fuel_pumps" data-tiles="https://assets.tarkov.dev/maps/icebreaker/04_fuel_pumps/{z}/{x}/{y}.png" data-grid="12 8 8 12 256 5" data-box="-220.68965 -441.37930 441.37931 662.06897" data-focus="-117.46 -265.09 244.18 311.64" display="none">
@@ -183,6 +200,7 @@
     <use class="floor" href="#plan-04_fuel_pumps"/>
     <g clip-path="url(#inside-04_fuel_pumps)">
       <use class="wall" href="#plan-04_fuel_pumps"/>
+      <g class="stairs" transform="translate(10 -236) rotate(-90) translate(-5.0 -11.5)"><rect width="10" height="23" rx="1"/><path class="steps" d="M1 4H9M1 8H9M1 12H9M1 16H9M1 20H9"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.0 8l4 -5 4 5M1.0 15l4 5 4 -5"/><path class="steps" style="stroke-width:2" d="M1.0 8l4 -5 4 5M1.0 15l4 5 4 -5"/></g>
     </g>
   </g>
   <g id="floor-05_storage_ecurity" data-tiles="https://assets.tarkov.dev/maps/icebreaker/05_storage_ecurity/{z}/{x}/{y}.png" data-grid="6 0 4 16 256 4" data-box="-220.68965 -882.75861 441.37931 1765.51724" data-focus="-176.72 -881.03 353.45 1495.69" display="none">
@@ -281,6 +299,7 @@
       M-37 -784V-798H-25V-784Z"/>
       <use class="wall" href="#plan-05_storage_ecurity"/>
       <g class="stairs" transform="translate(-13 406) rotate(90) translate(-7.5 -24.0)"><rect width="15" height="48" rx="1"/><path class="steps" d="M1 4H14M1 8H14M1 12H14M1 16H14M1 20H14M1 24H14M1 28H14M1 32H14M1 36H14M1 40H14M1 44H14"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M3.5 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M3.5 8l4 -5 4 5"/></g>
+      <g class="stairs" transform="translate(0 -220) rotate(90) translate(-5.0 -11.5)"><rect width="10" height="23" rx="1"/><path class="steps" d="M1 4H9M1 8H9M1 12H9M1 16H9M1 20H9"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.0 8l4 -5 4 5M1.0 15l4 5 4 -5"/><path class="steps" style="stroke-width:2" d="M1.0 8l4 -5 4 5M1.0 15l4 5 4 -5"/></g>
     </g>
   </g>
   <g id="floor-06_infirmary" data-tiles="https://assets.tarkov.dev/maps/icebreaker/06_infirmary/{z}/{x}/{y}.png" data-grid="6 0 4 16 256 4" data-box="-220.68965 -882.75861 441.37931 1765.51724" data-focus="-176.72 -705.17 353.45 1584.91">
@@ -430,6 +449,7 @@
       <g class="stairs" transform="translate(-90 -254) rotate(0) translate(-7.0 -12.0)"><rect width="14" height="24" rx="1"/><path class="steps" d="M1 4H13M1 8H13M1 12H13M1 16H13M1 20H13"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M3.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M3.0 8l4 -5 4 5"/></g>
       <g class="stairs" transform="translate(90 -254) rotate(0) translate(-7.0 -12.0)"><rect width="14" height="24" rx="1"/><path class="steps" d="M1 4H13M1 8H13M1 12H13M1 16H13M1 20H13"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M3.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M3.0 8l4 -5 4 5"/></g>
       <g class="stairs" transform="translate(-13 406) rotate(90) translate(-7.5 -24.0)"><rect width="15" height="48" rx="1"/><path class="steps" d="M1 4H14M1 8H14M1 12H14M1 16H14M1 20H14M1 24H14M1 28H14M1 32H14M1 36H14M1 40H14M1 44H14"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M3.5 8l4 -5 4 5M3.5 40l4 5 4 -5"/><path class="steps" style="stroke-width:2" d="M3.5 8l4 -5 4 5M3.5 40l4 5 4 -5"/></g>
+      <g class="stairs" transform="translate(0 -220) rotate(-90) translate(-5.0 -11.5)"><rect width="10" height="23" rx="1"/><path class="steps" d="M1 4H9M1 8H9M1 12H9M1 16H9M1 20H9"/><path stroke="#FFD700" fill="none" stroke-width="5" d="M1.0 8l4 -5 4 5"/><path class="steps" style="stroke-width:2" d="M1.0 8l4 -5 4 5"/></g>
     </g>
   </g>
   <g id="floor-07_helipad" data-tiles="https://assets.tarkov.dev/maps/icebreaker/07_helipad/{z}/{x}/{y}.png" data-grid="6 0 4 16 256 4" data-box="-220.68965 -882.75861 441.37931 1765.51724" data-focus="-156.47 -785.78 312.93 1462.50" display="none" data-hull-frame="true">

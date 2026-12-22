@@ -1,5 +1,6 @@
 import { ui, isEnglish } from "./i18n.ts";
 import { campaignZones, campaignText, campaignNeeds } from "./campaign";
+import englishUrl from "../../data/quest-en.json?url";
 import routingUrl from "../../data/quest-routing.json?url";
 import regularMapsUrl from "../../assets/maps/regular.json?url";
 import pveMapsUrl from "../../assets/maps/pve.json?url";
@@ -72,11 +73,13 @@ async function readJson<T>(url: string, error: string): Promise<T> {
     return response.json();
 }
 
-let catalogRequest: Promise<[QuestEntry[], Record<GameMode, QuestRouting>]> | undefined;
+type EnglishCatalog = Record<GameMode, Record<string, string | null>>;
+let catalogRequest: Promise<[QuestEntry[], Record<GameMode, QuestRouting>, EnglishCatalog]> | undefined;
 function bundledCatalog() {
     catalogRequest ??= Promise.all([
         import("../../data/quests.json").then((module) => module.default as QuestEntry[]),
         readJson<Record<GameMode, QuestRouting>>(routingUrl, ui("Не удалось загрузить встроенные точки квестов")),
+        readJson<EnglishCatalog>(englishUrl, ui("Не удалось загрузить встроенные точки квестов")),
     ]).catch((error) => {
         catalogRequest = undefined;
         throw error;
@@ -94,11 +97,12 @@ function wikiTitle(url?: string) {
 
 /** Карты, задания и шаги берём из текущей сборки. */
 export async function loadBundle(mode: GameMode): Promise<Bundle> {
-    const [base, [catalog, routing]] = await Promise.all([
+    const [base, [catalog, routing, english]] = await Promise.all([
         readJson<Omit<Bundle, "tasks">>(mapBundles[mode], ui("Не удалось загрузить встроенные карты")),
         bundledCatalog(),
     ]);
     const local = routing[mode];
+    const strings = english[mode];
     const en = isEnglish();
     if (en) {
         for (const map of base.maps) map.name = ui(map.name);
@@ -129,7 +133,13 @@ export async function loadBundle(mode: GameMode): Promise<Bundle> {
             const details = local.byTask[id];
             if (details?.legacy) {
                 const task = { ...details, objectives: Object.values(details.objectives) } as unknown as Task;
-                const title = wikiTitle(task.wiki);
+                const title = strings[id + " name"] ?? wikiTitle(task.wiki);
+                if (en) {
+                    task.objectives = task.objectives.map(objective => ({
+                        ...objective,
+                        text: strings[objective.id] ?? objective.text,
+                    }));
+                }
                 if (title) {
                     task.scanNames = [task.name, title];
                     if (en) task.name = title;
@@ -207,8 +217,8 @@ export async function loadBundle(mode: GameMode): Promise<Bundle> {
     const items = { ...base.items, ...local.items };
     if (en) {
         for (const [id, item] of Object.entries(items)) {
-            const name = wikiTitle(item.wiki);
-            if (name) items[id] = { ...item, name };
+            const name = strings[id + " Name"] ?? wikiTitle(item.wiki);
+            if (name) items[id] = { ...item, name, short: strings[id + " ShortName"] ?? name };
         }
     }
     return { ...base, lang: en ? "en" : base.lang, tasks, items };

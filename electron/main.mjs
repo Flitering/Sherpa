@@ -38,7 +38,11 @@ const USER = app.getPath("userData");
 const USER_DATA = path.join(USER, "content"); // свежие цены и кэш иконок
 const SETTINGS_FILE = path.join(USER, "settings.json");
 
-app.setAppUserModelId("app.sherpa.tarkov");
+// Windows groups taskbar buttons with Start menu shortcuts by AppUserModelID.
+// Keep developer and preview launches separate from the installed release.
+const preview = app.isPackaged && JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).sherpaPreview;
+const appId = !app.isPackaged ? "app.sherpa.tarkov.dev" : preview ? "app.sherpa.tarkov.preview" : "app.sherpa.tarkov";
+app.setAppUserModelId(appId);
 
 // окно цены почти всё время скрыто, а Chromium понижает приоритет скрытых окон и их потоков — тогда первое
 // распознавание после паузы шло ~0,9 с вместо ~0,1 с (особенно пока игра занимает процессор)
@@ -316,7 +320,7 @@ function createMain() {
     });
     if (process.platform === "win32") {
         mainWin.setAppDetails({
-            appId: "app.sherpa.tarkov",
+            appId,
             appIconPath: app.isPackaged ? process.execPath : ICON,
             relaunchCommand: app.isPackaged ? `"${process.execPath}"` : `"${process.execPath}" "${app.getAppPath()}"`,
             relaunchDisplayName: "Sherpa",

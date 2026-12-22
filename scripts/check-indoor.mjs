@@ -24,6 +24,7 @@ try {
         const { IndoorRoutes } = await import("/src/lib/indoorRoutes.ts");
         const { loadStyled } = await import("/src/lib/styledMaps.ts");
         const { labyrinthPits } = await import("/src/lib/pits.ts");
+        const { floorLabels } = await import("/src/lib/indoor.ts");
         const { heatmapFor } = await import("/src/lib/heatmap.ts");
         const { stairs, calibrateDecks } = await import("/src/lib/passages.ts");
         const results = [];
@@ -38,10 +39,19 @@ try {
                 const points = [...new Map(positions.map(p => [JSON.stringify(p), p])).values()];
                 const pairs = points.flatMap(a => points.filter(b => a !== b).map(b => [a,b]));
                 const paths = await svc.legs(pairs);
-                const flights = await svc.legs(stairs(key));
-                if (flights.some(p => p?.sections.length !== 2)) throw Error("Broken stairs on " + key);
+                const links = stairs(key);
+                const flights = await svc.legs([...links,...links.map(([a,b])=>[b,a])]);
+                if (flights.some(p => p?.sections.length !== 2)) throw Error("Broken stairs on " + key + ": " + flights.flatMap((p,i)=>p?.sections.length===2?[]:[JSON.stringify(links[i%links.length])]).join("; "));
                 if (heatmapFor(map, [])) throw Error("Unexpected heatmap on " + key);
                 if (key === "icebreaker") {
+                    for (const layer of map.display.layers) {
+                        if (floorLabels(map.display,layer.tilePath).length < 2) throw Error("Missing labels: " + layer.name);
+                    }
+                    const engine = {x:-1.6,y:2,z:-19.5};
+                    const storage = {x:0,y:17,z:29};
+                    for (const path of await svc.legs([[engine,storage],[storage,engine]])) {
+                        if (!path) throw Error("Engine room disconnected");
+                    }
                     for (const [i,[a,b]] of pairs.entries()) {
                         const events = paths[i]?.sections.map(s => s.transition) ?? [];
                         if (a.y !== 42 && b.y === 42 && !events.includes("Люк")) throw Error("Bridge bypass");

@@ -52,8 +52,11 @@ test("Выбор доступной лестницы с учётом обход�
 
 test("Ледокол не соединён с закрытой лестницей, Лабиринт одноуровневый", () => {
     const links = stairs("icebreaker");
-    assert.equal(links.filter(([a,b]) => a.z > 0 && b.y < 37.6).length, 7);
-    assert.equal(links.filter(([a]) => a.z < 0).length, 2);
+    assert.equal(links.filter(([a,b]) => a.z === 40.6 && b.z === 40.6 && b.y < 37.6).length, 7);
+    assert.equal(links.filter(([a,b]) => a.z < 0 && b.y === 20.5).length, 2);
+    for (const [i, y] of [2,4.5,7,10,13,17].entries()) {
+        assert.ok(links.some(([a,b]) => a.y === y && b.y === [4.5,7,10,13,17,19.2][i]));
+    }
     const outside = links.filter(([,b]) => b.y >= 39);
     assert.deepEqual(outside.map(([a,b])=>[a.y,b.y]), [[36,39],[39,42],[36,39],[39,42],[42,45]]);
     assert.ok(outside.flat().every(p => Math.abs(p.x) > 4 && p.z < 38));

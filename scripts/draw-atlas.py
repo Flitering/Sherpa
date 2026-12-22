@@ -258,11 +258,28 @@ def landmarks(key, layer):
                 yield stair(x, -254, 14, 24, 0 if n == 6 else 180)
         if 5 <= n < 12:
             yield stair(-13, 406, 15, 48, 90, n > 5)
+        if n in (0, 1):
+            yield stair(0, -198, 10, 22, 90 if n == 0 else -90)
+        if n in (1, 2):
+            for x in (-72, 78):
+                for z in (-157, -10):
+                    yield stair(x, z, 11, 26, 0 if n == 1 else 180)
+        if n in (2, 3):
+            for x in (-95, 96):
+                yield stair(x, -70, 12, 25, 180 if n == 2 else 0)
+        if 1 <= n <= 6:
+            yield stair(10 if n == 4 else 0, -236 if n == 4 else -220, 10, 23,
+                        90 if n % 2 else -90, 1 < n < 6)
     if key == "Lab":
+        for z, x in [(-3358, -1215), (-3055, -2520)]:
+            yield stair(z, x, 16, 25, 180 if layer == "2nd" else 0, layer == "1st")
+        if layer != "technical":
+            for z, x, angle in [(-3805,-2540,0), (-3805,-2080,180), (-4130,-1860,180), (-4130,-1550,0)]:
+                yield stair(z, x, 15, 29, angle if layer == "1st" else angle+180)
         yield stair(-4166, -1126, 20, 26, 180 if layer == "2nd" else 0, layer == "1st")
         yield '<path class="gate" d="M-4171 -1136h10"/>'
         if layer != "technical":
-            for z in (-3506, -3364):
+            for z in (-3506, -3350, -3828, -3042):
                 for x in (-1854, -1545):
                     yield stair(z, x, 26, 100, 180 if (x == -1545) != (layer == "2nd") else 0)
 

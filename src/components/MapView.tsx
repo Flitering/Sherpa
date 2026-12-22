@@ -321,7 +321,8 @@ function MapView(props: Props) {
     // подписи районов: зависят только от «ступени» зума
     const labels = useMemo(() => floorLabels(display, floorUrl), [display, floorUrl]);
     const sizes = useMemo(() => [...new Set(labels.map((l) => l.size))].sort((a, b) => b - a), [labels]);
-    const labelMin = sizes[Math.min(Math.max(0, Math.floor(zoom - display.minZoom - 0.5)), sizes.length - 1)] ?? 0;
+    // На узких палубах подписи отбираем по фактическому пересечению, а не по масштабу всей карты.
+    const labelMin = display.key === "icebreaker" ? 0 : sizes[Math.min(Math.max(0, Math.floor(zoom - display.minZoom - 0.5)), sizes.length - 1)] ?? 0;
     useEffect(() => {
         const g = layers.current.labels;
         if (!g) return;
@@ -406,14 +407,17 @@ function MapView(props: Props) {
         if (!hzClasses) return;
         if (!props.showHazards) return;
         const ll = (o: [number, number][]) => o.map(([x, z]) => toLatLng({ x, z }));
-        // тепло: снайперские зоны внутри карты, обстрел, стационарное оружие
-        const heat = heatmapFor(gameMap, hzClasses.heat);
-        if (heat) L.imageOverlay(heat.url, heat.bounds, { className: "heatmap", interactive: false }).addTo(g);
-        // невидимые контуры для подсказок над теплом
-        const tipZone = (outline: [number, number][], text: string) =>
-            L.polygon(ll(outline), { stroke: false, fillOpacity: 0, className: "heat-hit" }).bindTooltip(text, { sticky: true }).addTo(g);
-        for (const a of gameMap.artillery) if (a.outline) tipZone(a.outline, ui("Зона миномётного обстрела (во время обстрела — укрыться)"));
-        for (const h of hzClasses.heat) tipZone(h.outline!, ui("Работают снайперы-дикие: простреливается, проходить быстро"));
+        // На Терминале зоны обстрела перекрывают причалы и воду.
+        if (gameMap.key !== "terminal") {
+            // тепло: снайперские зоны внутри карты, обстрел, стационарное оружие
+            const heat = heatmapFor(gameMap, hzClasses.heat);
+            if (heat) L.imageOverlay(heat.url, heat.bounds, { className: "heatmap", interactive: false }).addTo(g);
+            // невидимые контуры для подсказок над теплом
+            const tipZone = (outline: [number, number][], text: string) =>
+                L.polygon(ll(outline), { stroke: false, fillOpacity: 0, className: "heat-hit" }).bindTooltip(text, { sticky: true }).addTo(g);
+            for (const a of gameMap.artillery) if (a.outline) tipZone(a.outline, ui("Зона миномётного обстрела (во время обстрела — укрыться)"));
+            for (const h of hzClasses.heat) tipZone(h.outline!, ui("Работают снайперы-дикие: простреливается, проходить быстро"));
+        }
         // килбоксы — чёткие блоки, маршрут через них не идёт
         for (const h of hzClasses.killbox) {
             const mine = h.type === "minefield";
