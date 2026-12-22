@@ -9,6 +9,9 @@ import type { Bundle, GameMode, Item, Objective, StoryStep, Task } from "../type
 import { mentionedStoryMaps, optionalStoryPrefix, storyAction } from "./storySteps";
 
 interface QuestStep {
+    mode?: GameMode;
+    heading?: boolean;
+    resetSection?: boolean;
     maps?: string[];
     draft?: boolean;
     needs?: string;
@@ -149,7 +152,9 @@ export async function loadBundle(mode: GameMode): Promise<Bundle> {
             }
             let section: string | undefined;
             const objectives = (quest.steps ?? []).flatMap((step): Objective[] => {
-                if (chapter && step.uid.startsWith("sec-")) {
+                if (chapter && step.mode && step.mode !== mode) return [];
+                if (chapter && step.resetSection) section = undefined;
+                if (chapter && (step.heading || step.uid.startsWith("sec-"))) {
                     section = en ? step.text : step.text_l10n?.ru || campaignText(step.uid) || step.text;
                     return [];
                 }

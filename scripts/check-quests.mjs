@@ -58,9 +58,15 @@ for (const c of story) {
         bilingual(o.id, s?.text_l10n?.ru || points[o.id]?.ru || labels[o.id], o.description);
     }
 }
-review(catalog, routing);
+if (remoteOnly) {
+    for (const c of story) chapters.push({ uid: c.id, type: "Storyline", steps: c.objectives.map(o => ({
+        uid: o.id, text: o.description, maps: o.maps, optional: o.type === "optional",
+    })) });
+}
+review(remoteOnly ? chapters : catalog, routing);
 for (const q of chapters) {
-    bilingual(q.uid, q.name, ui[q.name]);
+    if (!remoteOnly) bilingual(q.uid, q.name, ui[q.name]);
+    check(q.uid + " duplicate steps", new Set(q.steps.map(s => s.uid)).size, q.steps.length);
     for (const s of q.steps) bilingual(s.uid, s.text_l10n?.ru || points[s.uid]?.ru || labels[s.uid], s.text);
 }
 console.log("Story", story.length, "chapters,", story.flatMap(c => c.objectives).filter(o => !o.id.startsWith("sec-")).length, "steps,", story.filter(c => c.wip).length, "WIP chapters");
@@ -69,6 +75,17 @@ for (const mode of ["regular", "pve"]) {
         (await load(mode + "-" + kind + "-node", JSON_BASE + "/" + mode + "/" + kind)).data));
     const tasks = Object.values(data.tasks);
     if (!tasks.length) throw Error("Empty " + mode);
+    const steps = chapters.flatMap(c => c.steps).filter(s => !s.uid.startsWith("sec-") && !s.heading && (!s.mode || s.mode === mode));
+    console.log(mode, steps.length, "reviewed story steps");
+    check(mode + " story steps", steps.length, 539);
+    const ids = new Set(steps.map(s => s.uid));
+    for (const id of ["wiki-the-ticket-1s27h1l", "wiki-the-ticket-1snh2j9"]) check(id, ids.has(id), mode === "regular");
+    for (const id of ["wiki-the-ticket-upus30", "wiki-the-ticket-2f3qsj"]) check(id, ids.has(id), mode === "pve");
+    const counts = { "the-unheard": 37, "blue-fire": 13, "they-are-already-here": 40,
+        "accidental-witness": 31, "the-labyrinth": 23, "the-ticket": 156, boreas: 108 };
+    for (const chapter of chapters) {
+        if (counts[chapter.uid]) check(mode + "/" + chapter.uid, chapter.steps.filter(s => ids.has(s.uid)).length, counts[chapter.uid]);
+    }
     const maps = (await read("assets/maps/" + mode + ".json")).maps;
     const key = new Map(maps.flatMap(m => m.ids.map(id => [id, m.key])));
     const mapKeys = ids => [...new Set(ids.map(id => key.get(id)).filter(Boolean))].sort();

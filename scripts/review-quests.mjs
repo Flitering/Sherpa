@@ -1,4 +1,5 @@
 // Apply only to the local legacy export. Never write back to a contributor's source files.
+import { reviewStory } from "./review-story.mjs";
 import delta from "./quest-delta.json" with { type: "json" };
 
 // Reviewed Reserve objectives. Keep unrelated local geometry.
@@ -11,10 +12,6 @@ function boreas(step) {
         step.text_l10n = { ...step.text_l10n, ru };
     }
     switch (step.uid) {
-        case "69a05f6893647652e0182471":
-            translate("Ask traders about TerraGroup and Paradigm Shipping. To get started, listen to the radio at Intelligence Center level 3 or obtain the Paradigm Shipping poster.",
-                "Узнать у торговцев о связи TerraGroup с Paradigm Shipping. Для начала послушайте радио в разведцентре 3-го уровня или получите плакат Paradigm Shipping.");
-            break;
         case "69c15642d2d74180f90e78bb":
             step.maps = ["Reserve"];
             translate("Eliminate targets on Reserve (x30)", "Устранить цели на Резерве (×30)");
@@ -38,6 +35,7 @@ export function review(catalog, routing) {
     const known = new Set(catalog.flatMap(q => [q.bsgId, ...q.bsgIds ?? []]));
     for (const q of catalog) {
         if (q.uid === "boreas" && q.type === "Storyline") q.steps.forEach(boreas);
+        reviewStory(q);
     }
     for (const { byTask } of Object.values(routing)) {
         if (!Object.values(byTask).some(t => t.legacy)) continue;
