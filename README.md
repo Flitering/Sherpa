@@ -157,12 +157,10 @@ npm run desktop:dev
 
 </details>
 
-## Авторы, источники и лицензии
+## Команда Sherpa
 
-- **Sherpa** разрабатывают [Артём (Flitering)](https://github.com/Flitering), Владислав Лопанов и [участники проекта](https://github.com/Flitering/Sherpa/graphs/contributors).
-- **Данные и карты:** команда [the-hideout / tarkov.dev](https://github.com/the-hideout/tarkov-dev) предоставляет данные о предметах, ценах и локациях, изображения предметов и часть координат целей. Встроенные [SVG-карты](assets/maps/svg/) созданы [Shebuka](https://github.com/Shebuka) и другими участниками [tarkov-dev-svg-maps](https://github.com/the-hideout/tarkov-dev-svg-maps); лицензия [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
-- **Поэтажные схемы Sherpa** основаны на тайлах [tarkov.dev](https://tarkov.dev/maps/) для Лаборатории и Лабиринта и [TarkovBOT.eu](https://tarkovbot.eu/) для Ледокола. Подробнее об источниках читай в [документации карт](src/maps/README.md).
-- Для **сюжета** используем [szepiz/tarkov-quest-data](https://github.com/szepiz/tarkov-quest-data) для подготовки каталога и части координат сюжетных ориентиров (лицензия ориентиров [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)). [Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com/wiki/Escape_from_Tarkov_Wiki) содержит справочные статьи о квестах.
-- **Распознавание предметов:** [RatScanner / RatEye](https://github.com/RatScanner/RatScanner) послужил примером для сравнения изображений предметов; реализация Sherpa самостоятельная.
-- **Основные зависимости:** [Electron](https://github.com/electron/electron), [React](https://github.com/facebook/react), [Leaflet](https://github.com/Leaflet/Leaflet), [Tesseract.js](https://github.com/naptha/tesseract.js), [electron-builder и electron-updater](https://github.com/electron-userland/electron-builder), шрифт [Roboto Condensed](https://fontsource.org/fonts/roboto-condensed). Лицензии основных зависимостей приведены в [условиях использования](TERMS.md#11-сторонние-материалы-и-лицензии).
-- Товарный знак **Escape from Tarkov** принадлежит Battlestate Games. Права на изображения и другие материалы игры принадлежат Battlestate Games и её лицензиарам.
+Sherpa разрабатывают [Артём (Flitering)](https://github.com/Flitering), Владислав Лопанов и [участники проекта](https://github.com/Flitering/Sherpa/graphs/contributors).
+
+Мы создали планировщик рейдов для отряда, навигатор с переходами между этажами и оверлей для распознавания предметов. Поддерживаем поэтажные схемы и проверяем задания на русском и английском.
+
+[Источники и лицензии](SOURCES.md) · [Условия использования](TERMS.md)
