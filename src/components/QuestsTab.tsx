@@ -202,6 +202,7 @@ function TaskCard({
     // выданные ключи уже показаны среди ключей
     const givenKeys = new Set(task.neededKeys.filter((k) => k.given).flatMap((k) => k.keys));
     const startItems = (task.startItems ?? []).filter((s) => !givenKeys.has(s.item));
+    const conflicts = task.conditions?.conflicts?.map(id => bundle.tasks.find(t => t.id === id)?.name).filter(Boolean);
     const prereq = task.requires
         .filter((r) => r.status.includes("complete"))
         .map((r) => bundle.tasks.find((t) => t.id === r.task)?.name)
@@ -246,6 +247,7 @@ function TaskCard({
                         {trader?.name ?? (task.chapter ? ui("Сюжет") : "")} · {unlockText(task, bundle)}
                         {mapName && ` · ${mapName}`}
                         {task.chapter && <span className="badge story">{ui("Сюжет")}</span>}
+                        {(task.faction === "USEC" || task.faction === "BEAR") && <span className="badge">{task.faction}</span>}
                         {task.kappa && <span className="badge">{ui("Каппа")}</span>}
                         {task.lightkeeper && <span className="badge lk">{ui("Смотритель")}</span>}
                     </div>
@@ -281,6 +283,11 @@ function TaskCard({
                 <div className="card-body">
                     {task.image && <img className="task-image" src={task.image} alt="" loading="lazy" referrerPolicy="no-referrer" />}
                     {prereq.length > 0 && <div className="hint">{ui("Открывается после:")} {prereq.join(", ")}</div>}
+                    {task.conditions?.delay && <div className="hint">{task.conditions.delay[0] === 36000
+                        ? ui("Задание станет доступно через 10 ч после выполнения условий.")
+                        : ui("Задание станет доступно через 30–35 мин после выполнения условий.")}</div>}
+                    {task.conditions?.warning && <div className="hint">{ui(task.conditions.warning)}</div>}
+                    {!!conflicts?.length && <div className="hint">{ui("Задание провалится, если завершить одно из следующих заданий")}: {conflicts.join(", ")}</div>}
                     {task.noData && (
                         <div className="hint">
                             {ui("Во встроенном справочнике пока нет описания целей этого квеста.")}

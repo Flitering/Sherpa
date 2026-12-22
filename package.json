@@ -5,6 +5,7 @@
   "description": "Проводник по квестам Escape from Tarkov: карты, маршруты, нужные предметы",
   "type": "module",
   "scripts": {
+    "check:quests": "node scripts/check-quests.mjs",
     "sync": "node scripts/sync-data.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

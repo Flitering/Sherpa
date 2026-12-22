@@ -28,7 +28,7 @@ export function exitNote(map: GameMap, e: MapPoint, items:Bundle["items"]) {
     if (/Совм\./i.test(n)) return ui("Нужен дружественный Дикий");
     if (/Сигнал/.test(n)) return ui("Взять зелёную ракету и запустить в сигнальной зоне");
     if (map.key==="the-labyrinth" && n==="Путь наверх") return ui("После 10 минут рейда · проверить таймер");
-    if (map.key==="icebreaker") return ui("Взять зелёную РСП и 2 400 € · вызвать вертолёт");
+    if (map.key==="icebreaker") return ui("Взять зелёную РСП и 2 500 € с запасом · уточнить цену вызова вертолёта в рейде");
     if (e.paid) {
         const item=items[e.paid.item]?.name;
         const qty=e.paid.count.toLocaleString("ru-RU");

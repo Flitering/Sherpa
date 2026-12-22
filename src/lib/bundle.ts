@@ -1,7 +1,8 @@
 import { ui, isEnglish } from "./i18n.ts";
 import { campaignZones, campaignText, campaignNeeds } from "./campaign";
 import englishUrl from "../../data/quest-en.json?url";
-import routingUrl from "../../data/quest-routing.json?url";
+import routingUrl from "../../data/reviewed-routing.json?url";
+import questsUrl from "../../data/reviewed-quests.json?url";
 import regularMapsUrl from "../../assets/maps/regular.json?url";
 import pveMapsUrl from "../../assets/maps/pve.json?url";
 import type { Bundle, GameMode, Item, Objective, StoryStep, Task } from "../types";
@@ -77,7 +78,7 @@ type EnglishCatalog = Record<GameMode, Record<string, string | null>>;
 let catalogRequest: Promise<[QuestEntry[], Record<GameMode, QuestRouting>, EnglishCatalog]> | undefined;
 function bundledCatalog() {
     catalogRequest ??= Promise.all([
-        import("../../data/quests.json").then((module) => module.default as QuestEntry[]),
+        readJson<QuestEntry[]>(questsUrl, ui("Не удалось загрузить встроенные точки квестов")),
         readJson<Record<GameMode, QuestRouting>>(routingUrl, ui("Не удалось загрузить встроенные точки квестов")),
         readJson<EnglishCatalog>(englishUrl, ui("Не удалось загрузить встроенные точки квестов")),
     ]).catch((error) => {

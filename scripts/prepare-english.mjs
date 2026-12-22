@@ -5,6 +5,9 @@ import { getJson, JSON_BASE } from "./sync-data.mjs";
 
 const read = async path => JSON.parse((await readFile(path, "utf8")).replace(/^\uFEFF/, ""));
 const routing = await read("data/quest-routing.json");
+const catalog = await read("data/quests.json");
+const { review } = await import("./review-quests.mjs");
+const additions = review(catalog, routing);
 const output = "data/quest-en.json";
 const directory = process.argv[2];
 const previous = await read(output).catch(() => ({}));
@@ -25,7 +28,7 @@ for (const mode of ["regular", "pve"]) {
         keys.add(id + " Name");
         keys.add(id + " ShortName");
     }
-    let source = previous[mode] ?? {};
+    let source = { ...additions, ...previous[mode] };
     const valid = key => typeof source[key] === "string" && source[key].trim() &&
         source[key] !== key && !/[а-яё]/i.test(source[key]);
     if (directory || !required.every(valid) || [...keys].some(key => !(key in source))) {
@@ -45,4 +48,6 @@ for (const mode of ["regular", "pve"]) {
     for (const key of keys) strings[key] = valid(key) ? source[key] : null;
     console.log(mode, required.length, "English quest strings verified");
 }
+await writeFile("data/reviewed-routing.json", JSON.stringify(routing));
+await writeFile("data/reviewed-quests.json", JSON.stringify(catalog));
 await writeFile(output, JSON.stringify(result));

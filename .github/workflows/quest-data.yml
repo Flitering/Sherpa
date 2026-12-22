@@ -1,0 +1,23 @@
+name: Quest data
+on:
+  push:
+    branches: [feature/squad-raid-planning, dev, main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 1"
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node --test scripts/review-quests.test.mjs
+      - run: node scripts/check-quests.mjs --sources-only

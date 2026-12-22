@@ -69,6 +69,7 @@ export interface Task {
     traderReq?: { trader: string; type: string; value: number }[];
     /** Открывается по сюжету (диалог или сюжетное событие), а не по уровню. */
     story?: boolean;
+    conditions?: { conflicts?: string[]; delay?: [number, number]; warning?: string };
     /** Сюжетная глава основного сюжета игры. */
     chapter?: boolean;
     /** У квеста нет описания целей во встроенном справочнике. */
